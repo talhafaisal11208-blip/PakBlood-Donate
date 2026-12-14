@@ -905,7 +905,7 @@ if (donorFormEl) {
 
     const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
     const errBox = document.getElementById("donorScreeningError");
-    
+
     if (!screening.eligible) {
       const reasonText =
         Array.isArray(screening.reasons) && screening.reasons.length
@@ -1055,5 +1055,79 @@ if (appealFormEl) {
     renderAll();
   });
 }
+// ==========================================
+// ROLE-BASED LOGIN & PORTAL ROUTING
+// ==========================================
+const ROLE_LABELS = {
+  hospital: "HOSPITAL / BLOOD BANK PORTAL",
+  donor: "BLOOD DONOR PORTAL",
+  receiver: "PATIENT / RECEIVER PORTAL"
+};
+
+let selectedLoginRole = "hospital";
+
+function applyRolePortal(session) {
+  const loginScreen = document.getElementById("loginScreen");
+  const mainApp = document.querySelector("main.container");
+  const roleBar = document.getElementById("roleBar");
+  const badge = document.getElementById("activeRoleBadge");
+  const userLabel = document.getElementById("activeUserLabel");
+
+  if (!session || !session.role) {
+    loginScreen?.classList.remove("hidden");
+    mainApp?.classList.add("hidden");
+    roleBar?.classList.add("hidden");
+    return;
+  }
+
+  loginScreen?.classList.add("hidden");
+  mainApp?.classList.remove("hidden");
+  roleBar?.classList.remove("hidden");
+
+  if (badge) badge.textContent = ROLE_LABELS[session.role] || session.role.toUpperCase();
+  if (userLabel) userLabel.textContent = `${session.name} (${session.pin})`;
+
+  // Show only sections & controls permitted for this role
+  document.querySelectorAll("[data-roles]").forEach((el) => {
+    const allowed = el.dataset.roles.split(",").map((r) => r.trim());
+    el.classList.toggle("role-hidden", !allowed.includes(session.role));
+  });
+
+  // Auto-open the primary form for Donor or Receiver convenience
+  if (session.role === "donor") {
+    document.getElementById("donorForm")?.classList.remove("hidden");
+  }
+}
+
+document.getElementById("roleSelector")?.addEventListener("click", (e) => {
+  const card = e.target.closest(".role-card");
+  if (!card) return;
+  selectedLoginRole = card.dataset.role;
+  document.querySelectorAll("#roleSelector .role-card").forEach((c) => {
+    c.classList.toggle("active", c === card);
+  });
+});
+
+document.getElementById("roleLoginForm")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("loginName")?.value.trim();
+  const pin = document.getElementById("loginPin")?.value.trim();
+  if (!name || !pin) return;
+
+  const session = { role: selectedLoginRole, name, pin };
+  localStorage.setItem("pakblood_session", JSON.stringify(session));
+  applyRolePortal(session);
+  setNotice(`Signed in to ${ROLE_LABELS[session.role]} as ${name}.`);
+  renderAll();
+});
+
+document.getElementById("switchRoleBtn")?.addEventListener("click", () => {
+  localStorage.removeItem("pakblood_session");
+  applyRolePortal(null);
+});
+
+// Restore saved role session on page load
+const savedSession = JSON.parse(localStorage.getItem("pakblood_session") || "null");
+applyRolePortal(savedSession);
 renderAll();
 subscribeToLiveBoard()

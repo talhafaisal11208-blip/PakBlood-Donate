@@ -9,6 +9,46 @@
 </head>
 
 <body>
+  <!-- ROLE LOGIN GATE -->
+  <section id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-badge">PakBlood</span>
+        <h1>Role-Based Blood Network</h1>
+        <p>Select your portal to access tools tailored to your role in Rawalpindi &amp; Islamabad.</p>
+      </div>
+
+      <form id="roleLoginForm" class="login-form">
+        <div class="role-selector" id="roleSelector">
+          <button type="button" class="role-card active" data-role="hospital">
+            <strong>Hospital / Blood Bank</strong>
+            <span>Manage stock, fulfill appeals &amp; verify donors</span>
+          </button>
+          <button type="button" class="role-card" data-role="donor">
+            <strong>Blood Donor</strong>
+            <span>WHO eligibility check, 90-day cooldown &amp; appeals</span>
+          </button>
+          <button type="button" class="role-card" data-role="receiver">
+            <strong>Patient / Receiver</strong>
+            <span>Post urgent blood request, check stock &amp; find donors</span>
+          </button>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="loginName">Your Name / Hospital Name</label>
+            <input type="text" id="loginName" placeholder="e.g., PIMS Blood Bank / Talha Faisal" required />
+          </div>
+          <div class="form-group">
+            <label for="loginPin">Access ID / Phone</label>
+            <input type="text" id="loginPin" placeholder="e.g., 0312-9876543 or HOSP-01" required />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary full-width">Enter Portal</button>
+      </form>
+    </div>
+  </section>
   <header class="topbar">
     <div class="container topbar-inner">
       <div>
@@ -25,6 +65,13 @@
   </header>
 
   <main class="container main-grid">
+    <div id="roleBar" class="role-bar hidden">
+      <div>
+        <span id="activeRoleBadge" class="role-pill">HOSPITAL PORTAL</span>
+        <strong id="activeUserLabel" style="margin-left: 8px;"></strong>
+      </div>
+      <button type="button" id="switchRoleBtn" class="btn btn-small">Switch Role / Logout</button>
+    </div>
     <!-- Left Column: Filters & Register Appeal -->
     <aside class="sidebar-column">
       <section class="panel">
