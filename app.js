@@ -1068,6 +1068,7 @@ let selectedLoginRole = "hospital";
 
 function applyRolePortal(session) {
   const loginScreen = document.getElementById("loginScreen");
+  const topHeader = document.querySelector("header");
   const mainApp = document.querySelector("main.container");
   const roleBar = document.getElementById("roleBar");
   const badge = document.getElementById("activeRoleBadge");
@@ -1075,29 +1076,40 @@ function applyRolePortal(session) {
 
   if (!session || !session.role) {
     loginScreen?.classList.remove("hidden");
+    topHeader?.classList.add("hidden");
     mainApp?.classList.add("hidden");
     roleBar?.classList.add("hidden");
     return;
   }
 
   loginScreen?.classList.add("hidden");
+  topHeader?.classList.remove("hidden");
   mainApp?.classList.remove("hidden");
   roleBar?.classList.remove("hidden");
 
   if (badge) badge.textContent = ROLE_LABELS[session.role] || session.role.toUpperCase();
   if (userLabel) userLabel.textContent = `${session.name} (${session.pin})`;
 
-  // Show only sections & controls permitted for this role
   document.querySelectorAll("[data-roles]").forEach((el) => {
     const allowed = el.dataset.roles.split(",").map((r) => r.trim());
     el.classList.toggle("role-hidden", !allowed.includes(session.role));
   });
 
-  // Auto-open the primary form for Donor or Receiver convenience
   if (session.role === "donor") {
     document.getElementById("donorForm")?.classList.remove("hidden");
   }
 }
+// Show only sections & controls permitted for this role
+document.querySelectorAll("[data-roles]").forEach((el) => {
+  const allowed = el.dataset.roles.split(",").map((r) => r.trim());
+  el.classList.toggle("role-hidden", !allowed.includes(session.role));
+});
+
+// Auto-open the primary form for Donor or Receiver convenience
+if (session.role === "donor") {
+  document.getElementById("donorForm")?.classList.remove("hidden");
+}
+
 
 document.getElementById("roleSelector")?.addEventListener("click", (e) => {
   const card = e.target.closest(".role-card");
