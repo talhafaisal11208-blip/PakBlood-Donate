@@ -1099,16 +1099,6 @@ function applyRolePortal(session) {
     document.getElementById("donorForm")?.classList.remove("hidden");
   }
 }
-// Show only sections & controls permitted for this role
-document.querySelectorAll("[data-roles]").forEach((el) => {
-  const allowed = el.dataset.roles.split(",").map((r) => r.trim());
-  el.classList.toggle("role-hidden", !allowed.includes(session.role));
-});
-
-// Auto-open the primary form for Donor or Receiver convenience
-if (session.role === "donor") {
-  document.getElementById("donorForm")?.classList.remove("hidden");
-}
 
 
 document.getElementById("roleSelector")?.addEventListener("click", (e) => {
