@@ -874,39 +874,57 @@ document.getElementById("toggleDonorFormBtn").addEventListener("click", () => {
 });
 
 
-document.getElementById("appealForm").addEventListener("submit", e => {
-  e.preventDefault();
-  const patient = document.getElementById("patientLabel").value.trim();
-  const blood = document.getElementById("appealBlood").value;
-  const units = Number(document.getElementById("appealUnits").value);
-  const hospital = document.getElementById("appealHospital").value;
-  const contact = document.getElementById("appealContact").value.trim();
+const donorFormEl = document.getElementById("donorForm");
+if (donorFormEl) {
+  donorFormEl.addEventListener("submit", (e) => {
+    e.preventDefault();
 
-  if (!patient || !contact || !Number.isFinite(units) || units < 1) return;
+    const name = document.getElementById("donorName")?.value.trim() || "";
+    const bloodGroup = document.getElementById("donorBloodGroup")?.value || "O+";
+    const hospital = document.getElementById("donorHospital")?.value || "PIMS Hospital (G-8)";
+    const phone = document.getElementById("donorPhone")?.value.trim() || "";
+    const age = Number(document.getElementById("donorAge")?.value);
+    const weight = Number(document.getElementById("donorWeight")?.value);
+    const recentIllness = document.getElementById("donorRecentIllness")?.value || "NONE";
+    const chronicIssue = document.getElementById("donorChronicIssue")?.value || "NONE";
 
-  recordUndoPoint();
-  state.appeals.unshift({
-    id: "a" + Date.now(),
-    patient,
-    blood,
-    units,
-    hospital,
-    contact,
-    fulfilled: false,
-    promptDismissed: false
+    if (!name || !phone) {
+      setNotice("Please enter donor name and phone number.");
+      renderStats();
+      return;
+    }
+
+    const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
+    if (!screening.eligible) {
+      setNotice(`Donor deferred under WHO screening: ${screening.reasons.join(" ")}`);
+      renderStats();
+      return;
+    }
+
+    recordUndoPoint();
+    state.donors.unshift({
+      id: "D-" + Date.now(),
+      name,
+      bloodGroup,
+      hospital,
+      phone,
+      age,
+      weight,
+      lastDonationISO: null
+    });
+
+    addHistoryEntry(
+      "DONOR",
+      `Registered verified donor ${name} (${bloodGroup})`,
+      `Assigned hospital: ${hospital} • Age: ${age} yrs • Weight: ${weight} kg`
+    );
+    setNotice(`Registered verified donor ${name} (${bloodGroup}).`);
+    donorFormEl.reset();
+    donorFormEl.classList.add("hidden");
+    saveState();
+    renderAll();
   });
-
-  addHistoryEntry(
-    "APPEAL",
-    `Published urgent appeal: ${units} unit(s) ${blood} for ${patient}`,
-    `${hospital} • Attendant: ${contact}`
-  );
-  setNotice(`Published urgent appeal for ${patient} (${units}x ${blood}).`);
-
-  e.target.reset();
-  saveState();
-  renderAll();
-});
+}
 
 document.getElementById("historyFilterPills").addEventListener("click", e => {
   const btn = e.target.closest(".pill-btn");
