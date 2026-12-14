@@ -1100,7 +1100,6 @@ function applyRolePortal(session) {
   }
 }
 
-
 document.getElementById("roleSelector")?.addEventListener("click", (e) => {
   const card = e.target.closest(".role-card");
   if (!card) return;
