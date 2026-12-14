@@ -880,14 +880,17 @@ if (donorFormEl) {
     e.preventDefault();
 
     const name = document.getElementById("donorName")?.value.trim() || "";
-    const bloodGroup = document.getElementById("donorBloodGroup")?.value || "O+";
-    const hospital = document.getElementById("donorHospital")?.value || "PIMS Hospital (G-8)";
+    const bloodGroup =
+      (document.getElementById("donorBloodGroup") || document.getElementById("donorBlood"))?.value ||
+      "O+";
+    const hospital =
+      (document.getElementById("donorHospital") || document.getElementById("donorSector"))?.value ||
+      "PIMS Hospital (G-8)";
     const phone = document.getElementById("donorPhone")?.value.trim() || "";
     const age = Number(document.getElementById("donorAge")?.value);
     const weight = Number(document.getElementById("donorWeight")?.value);
     const recentIllness = document.getElementById("donorRecentIllness")?.value || "NONE";
     const chronicIssue = document.getElementById("donorChronicIssue")?.value || "NONE";
-
     if (!name || !phone) {
       setNotice("Please enter donor name and phone number.");
       renderStats();
