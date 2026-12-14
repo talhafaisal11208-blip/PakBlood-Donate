@@ -985,6 +985,57 @@ document.getElementById("resetDemoBtn").addEventListener("click", () => {
   saveState();
   renderAll();
 });
+const appealFormEl = document.getElementById("appealForm");
+if (appealFormEl) {
+  appealFormEl.addEventListener("submit", (e) => {
+    e.preventDefault();
 
+    const blood =
+      (document.getElementById("appealBlood") || document.getElementById("appealBloodGroup"))?.value ||
+      "O+";
+    const units = Number(
+      (document.getElementById("appealUnits") || document.getElementById("appealQuantity"))?.value || 1
+    );
+    const hospital =
+      (document.getElementById("appealHospital") || document.getElementById("appealSector"))?.value ||
+      "PIMS Hospital (G-8)";
+    const reason =
+      (document.getElementById("appealReason") || document.getElementById("appealNote"))?.value.trim() ||
+      "Urgent hospital requirement";
+    const contact =
+      (document.getElementById("appealContact") || document.getElementById("appealPhone"))?.value.trim() ||
+      "0300-0000000";
+
+    if (!Number.isFinite(units) || units < 1) {
+      setNotice("Please enter at least 1 unit for the urgent appeal.");
+      renderStats();
+      return;
+    }
+
+    if (typeof recordUndoPoint === "function") recordUndoPoint();
+    if (!Array.isArray(state.appeals)) state.appeals = [];
+
+    state.appeals.unshift({
+      id: "A-" + Date.now(),
+      blood,
+      units,
+      hospital,
+      reason,
+      contact,
+      fulfilled: false,
+      createdAtISO: new Date().toISOString()
+    });
+
+    addHistoryEntry(
+      "APPEAL",
+      `Posted urgent appeal for ${units} unit(s) of ${blood}`,
+      `${hospital} • ${reason} • Contact: ${contact}`
+    );
+    setNotice(`Posted urgent appeal for ${units} unit(s) of ${blood} at ${hospital}.`);
+    appealFormEl.reset();
+    saveState();
+    renderAll();
+  });
+}
 renderAll();
 subscribeToLiveBoard()

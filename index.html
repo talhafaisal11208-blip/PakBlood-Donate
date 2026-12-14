@@ -1,17 +1,20 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PakBlood — Verified Donor, Blood Stock & 90-Day Cooldown Board</title>
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <div>
         <h1>PakBlood</h1>
-        <p class="subtitle">Blood Compatibility Matcher, Live Blood Bank Stock, 90-Day Cooldown Lock &amp; History Log</p>
+        <p class="subtitle">Blood Compatibility Matcher, Live Blood Bank Stock, 90-Day Cooldown Lock &amp; History Log
+        </p>
       </div>
       <div class="topbar-actions">
         <button id="undoBtn" class="btn btn-outline" disabled>Undo Last Action</button>
@@ -177,7 +180,7 @@
           <button id="toggleDonorFormBtn" class="btn btn-small">+ Register Donor</button>
         </div>
 
-        <form id="donorForm" class="inline-form hidden" onsubmit="return false;"></form>
+        <form id="donorForm" class="inline-form hidden" onsubmit="return false;">
           <div class="form-row">
             <div class="form-group">
               <label for="donorName">Donor Full Name</label>
@@ -233,7 +236,8 @@
               <option value="NONE">None — Healthy &amp; symptom-free for 28+ days</option>
               <option value="DENGUE">Dengue Fever / Viral Hemorrhagic Symptoms (Last 28 days)</option>
               <option value="MALARIA_TYPHOID">Malaria, Typhoid, or High Fever / Antibiotics (Last 28 days)</option>
-              <option value="SURGERY_TATTOO">Major Surgery, Blood Transfusion, or Tattoo/Piercing (Last 6 months)</option>
+              <option value="SURGERY_TATTOO">Major Surgery, Blood Transfusion, or Tattoo/Piercing (Last 6 months)
+              </option>
             </select>
           </div>
 
@@ -278,4 +282,5 @@
 
   <script type="module" src="app.js"></script>
 </body>
+
 </html>
