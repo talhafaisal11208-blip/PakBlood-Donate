@@ -898,11 +898,24 @@ if (donorFormEl) {
     }
 
     const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
+    const errBox = document.getElementById("donorScreeningError");
+    const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
+
     if (!screening.eligible) {
-      setNotice(`Donor deferred under WHO screening: ${screening.reasons.join(" ")}`);
+      const reasonText =
+        Array.isArray(screening.reasons) && screening.reasons.length
+          ? screening.reasons.join(" ")
+          : "Donor does not meet WHO eligibility criteria (Age 18–65, Weight ≥ 50 kg, and no recent illness or chronic deferral conditions).";
+
+      if (errBox) {
+        errBox.textContent = `Not Eligible: ${reasonText}`;
+        errBox.classList.remove("hidden");
+      }
+      setNotice(`Not Eligible: ${reasonText}`);
       renderStats();
       return;
     }
+
 
     recordUndoPoint();
     state.donors.unshift({
