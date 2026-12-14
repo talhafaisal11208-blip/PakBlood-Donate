@@ -1131,4 +1131,89 @@ document.getElementById("switchRoleBtn")?.addEventListener("click", () => {
 const savedSession = JSON.parse(localStorage.getItem("pakblood_session") || "null");
 applyRolePortal(savedSession);
 renderAll();
+renderRoleSpecificViews();
 subscribeToLiveBoard()
+function getActiveSession() {
+  try {
+    return JSON.parse(localStorage.getItem("pakblood_session") || "null");
+  } catch {
+    return null;
+  }
+}
+
+function renderRoleSpecificViews() {
+  const session = getActiveSession();
+  const donorView = document.getElementById("donorPersonalView");
+  const donorCard = document.getElementById("donorPersonalCard");
+  const receiverView = document.getElementById("receiverPersonalView");
+  const receiverCard = document.getElementById("receiverPersonalCard");
+
+  if (!session) {
+    donorView?.classList.add("hidden");
+    receiverView?.classList.add("hidden");
+    return;
+  }
+
+  // 1. DONOR VIEW: Only their own personal + blood details (read-only)
+  if (session.role === "donor") {
+    donorView?.classList.remove("hidden");
+    receiverView?.classList.add("hidden");
+
+    const matchedDonor =
+      (state.donors || []).find(
+        (d) =>
+          (d.name && d.name.toLowerCase() === session.name.toLowerCase()) ||
+          (d.phone && d.phone.toLowerCase() === session.pin.toLowerCase())
+      ) || null;
+
+    const bloodGroup = matchedDonor?.bloodGroup || matchedDonor?.blood || "O+";
+    const hospital = matchedDonor?.hospital || matchedDonor?.sector || "PIMS Hospital (G-8)";
+    const statusText = matchedDonor?.status || matchedDonor?.eligibility || "Verified / Check Cooldown";
+
+    if (donorCard) {
+      donorCard.innerHTML = `
+        <div class="profile-item"><small>Donor Name</small><strong>${matchedDonor?.name || session.name}</strong></div>
+        <div class="profile-item"><small>Contact / Access ID</small><strong>${matchedDonor?.phone || session.pin}</strong></div>
+        <div class="profile-item"><small>Blood Group</small><strong>${bloodGroup}</strong></div>
+        <div class="profile-item"><small>Assigned Hospital / Sector</small><strong>${hospital}</strong></div>
+        <div class="profile-item"><small>Screening &amp; Cooldown Status</small><strong>${statusText}</strong></div>
+        <div class="profile-item"><small>Editing Permission</small><strong>Read-Only (Managed by Hospital)</strong></div>
+      `;
+    }
+  }
+
+  // 2. RECEIVER VIEW: Only their own details + matching blood stock (read-only)
+  if (session.role === "receiver") {
+    receiverView?.classList.remove("hidden");
+    donorView?.classList.add("hidden");
+
+    const myAppeal = (state.appeals || []).find(
+      (a) =>
+        (a.patient && a.patient.toLowerCase().includes(session.name.toLowerCase())) ||
+        (a.contact && a.contact.toLowerCase() === session.pin.toLowerCase())
+    );
+
+    const neededGroup = myAppeal?.blood || myAppeal?.bloodGroup || "O-";
+    const matchingStock = (state.stock || []).filter(
+      (s) => (s.blood || s.bloodGroup) === neededGroup
+    );
+    const totalMatchingUnits = matchingStock.reduce((sum, item) => sum + Number(item.units || 0), 0);
+
+    if (receiverCard) {
+      receiverCard.innerHTML = `
+        <div class="profile-item"><small>Receiver / Patient Name</small><strong>${session.name}</strong></div>
+        <div class="profile-item"><small>Access ID / Phone</small><strong>${session.pin}</strong></div>
+        <div class="profile-item"><small>Requested Blood Group</small><strong>${neededGroup}</strong></div>
+        <div class="profile-item"><small>Available Matching Units</small><strong>${totalMatchingUnits} unit(s) (Read-Only)</strong></div>
+        <div class="profile-item"><small>Appeal Status</small><strong>${myAppeal ? (myAppeal.fulfilled ? "Fulfilled" : "Active Request") : "No Active Appeal Yet"}</strong></div>
+      `;
+    }
+  }
+
+  // 3. Restrict Fulfilled / action buttons inside lists to Hospital role only
+  const isHospital = session.role === "hospital";
+  document.querySelectorAll("[data-hospital-only='true']").forEach((btn) => {
+    btn.classList.toggle("locked-btn", !isHospital);
+    btn.disabled = !isHospital;
+  });
+}

@@ -73,6 +73,27 @@
       </div>
       <button type="button" id="switchRoleBtn" class="btn btn-small">Switch Role / Logout</button>
     </div>
+    <!-- DONOR PERSONAL & BLOOD SUMMARY (READ-ONLY) -->
+    <section id="donorPersonalView" class="panel role-portal-card hidden" data-roles="donor">
+      <div class="panel-head">
+        <h2>My Donor Profile &amp; Blood Status</h2>
+        <span class="badge-muted">Read-Only Record</span>
+      </div>
+      <p class="muted-note">Your personal and blood details are managed by hospital/bank verification. Contact a
+        hospital to update clinical records.</p>
+      <div id="donorPersonalCard" class="profile-summary-grid"></div>
+    </section>
+
+    <!-- RECEIVER PERSONAL & BLOOD REQUEST SUMMARY (READ-ONLY) -->
+    <section id="receiverPersonalView" class="panel role-portal-card hidden" data-roles="receiver">
+      <div class="panel-head">
+        <h2>My Receiver Profile &amp; Blood Match</h2>
+        <span class="badge-muted">Read-Only Stock &amp; Donor View</span>
+      </div>
+      <p class="muted-note">Your receiver details and live blood availability matching your request. You cannot modify
+        bank stock or donor records.</p>
+      <div id="receiverPersonalCard" class="profile-summary-grid"></div>
+    </section>
     <!-- Left Column: Filters & Register Appeal -->
     <aside class="sidebar-column">
       <section class="panel">
@@ -328,7 +349,7 @@
     </section>
   </main>
 
-  <script type="module" src="app.js?v=4"></script>.
+  <script type="module" src="app.js?v=5"></script>.
 </body>
 
 </html>

@@ -651,3 +651,43 @@ select {
 .role-hidden {
   display: none !important;
 }
+.role-portal-card {
+  grid-column: 1 / -1;
+  margin-bottom: 14px;
+}
+
+.muted-note {
+  color: #94a3b8;
+  font-size: 0.88rem;
+  margin: 6px 0 14px;
+}
+
+.profile-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.profile-item {
+  background: #0d1422;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.profile-item small {
+  display: block;
+  color: #94a3b8;
+  font-size: 0.76rem;
+  margin-bottom: 4px;
+}
+
+.profile-item strong {
+  color: #f8fafc;
+  font-size: 0.98rem;
+}
+
+.locked-btn {
+  opacity: 0.55;
+  pointer-events: none;
+}
