@@ -151,17 +151,19 @@ select {
 }
 
 .error-banner {
-  background: rgba(244, 63, 94, 0.14);
-  border: 1px solid rgba(244, 63, 94, 0.5);
-  color: #fda4af;
-  padding: 8px 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
   border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  margin-top: 8px;
-  width: 100%;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
+.hidden {
+  display: none !important;
+}
 .fallback-banner {
   background: rgba(56, 189, 248, 0.12);
   border: 1px solid rgba(56, 189, 248, 0.35);
