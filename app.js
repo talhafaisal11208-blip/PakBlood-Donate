@@ -904,8 +904,8 @@ if (donorFormEl) {
     }
 
     const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
+    const errBox = document.getElementById("donorScreeningError");
     
-
     if (!screening.eligible) {
       const reasonText =
         Array.isArray(screening.reasons) && screening.reasons.length
@@ -941,11 +941,6 @@ if (donorFormEl) {
     );
     setNotice(`Registered verified donor ${name} (${bloodGroup}).`);
     donorFormEl.reset();
-    const errBox = document.getElementById("donorScreeningError");
-    if (errBox) {
-      errBox.textContent = "";
-      errBox.classList.add("hidden");
-    }
     donorFormEl.classList.add("hidden");
     saveState();
     renderAll();
