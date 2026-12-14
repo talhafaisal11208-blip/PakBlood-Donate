@@ -523,6 +523,9 @@ select {
   margin-top: 8px;
   flex-wrap: wrap;
 }
+/* ==========================================
+   ROLE LOGIN SCREEN & PORTAL VISIBILITY
+   ========================================== */
 .login-screen {
   min-height: 100vh;
   display: flex;
@@ -542,9 +545,21 @@ select {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
 }
 
+.brand-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.4);
+}
+
 .login-brand h1 {
-  margin: 8px 0 6px;
-  font-size: 1.5rem;
+  margin: 10px 0 6px;
+  font-size: 1.55rem;
+  color: #f8fafc;
 }
 
 .login-brand p {
@@ -571,7 +586,17 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  transition: border-color 0.2s, background 0.2s;
+  transition: border-color 0.2s, background 0.2s, transform 0.15s;
+}
+
+.role-card:hover {
+  border-color: rgba(244, 63, 94, 0.5);
+  transform: translateY(-1px);
+}
+
+.role-card strong {
+  font-size: 0.96rem;
+  color: #f8fafc;
 }
 
 .role-card span {
@@ -582,7 +607,7 @@ select {
 
 .role-card.active {
   border-color: #f43f5e;
-  background: rgba(244, 63, 94, 0.12);
+  background: rgba(244, 63, 94, 0.14);
 }
 
 .role-bar {
@@ -590,6 +615,8 @@ select {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   padding: 12px 16px;
   border-radius: 12px;
   background: #111927;
@@ -609,6 +636,18 @@ select {
   border: 1px solid rgba(244, 63, 94, 0.4);
 }
 
+.error-banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.hidden,
 .role-hidden {
   display: none !important;
 }
