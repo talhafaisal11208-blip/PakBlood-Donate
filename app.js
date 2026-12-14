@@ -869,8 +869,14 @@ document.getElementById("stockForm").addEventListener("submit", e => {
   renderAll();
 });
 
-document.getElementById("toggleDonorFormBtn").addEventListener("click", () => {
-  document.getElementById("donorForm").classList.toggle("hidden");
+document.getElementById("toggleDonorFormBtn")?.addEventListener("click", () => {
+  const form = document.getElementById("donorForm");
+  const errBox = document.getElementById("donorScreeningError");
+  form?.classList.toggle("hidden");
+  if (errBox) {
+    errBox.textContent = "";
+    errBox.classList.add("hidden");
+  }
 });
 
 
