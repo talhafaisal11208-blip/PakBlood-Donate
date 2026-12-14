@@ -1,3 +1,25 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBXOf45cg2KcYn9GH3zmahiin7j2-kJ8ZA",
+  authDomain: "pakblood-donate.firebaseapp.com",
+  projectId: "pakblood-donate",
+  storageBucket: "pakblood-donate.firebasestorage.app",
+  messagingSenderId: "1051159686777",
+  appId: "1:1051159686777:web:0730b42e1b91d7c72e6ea8",
+  measurementId: "G-GFH2GPG9FZ"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const BOARD_DOC_REF = doc(db, "pakblood_boards", "twin_cities_main");
+
 const STORAGE_KEY = "pakblood_hackathon_v4";
 const COOLDOWN_DAYS = 90;
 
@@ -100,11 +122,12 @@ const DEFAULT_DATA = {
 };
 
 let activeHistoryFilter = "ALL";
-let state = loadState();
+
+let state = loadCachedState();
 let undoSnapshot = null;
 let noticeMessage = "";
 
-function loadState() {
+function loadCachedState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? JSON.parse(raw) : structuredClone(DEFAULT_DATA);
@@ -113,8 +136,45 @@ function loadState() {
   }
 }
 
-function saveState() {
+async function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    await setDoc(BOARD_DOC_REF, {
+      ...state,
+      updatedAtISO: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error("Firestore sync error:", err);
+    setNotice("Saved locally; could not reach cloud database right now.");
+    renderStats();
+  }
+}
+
+function subscribeToLiveBoard() {
+  onSnapshot(
+    BOARD_DOC_REF,
+    async (snap) => {
+      if (snap.exists()) {
+        const remote = snap.data();
+        state = {
+          stock: Array.isArray(remote.stock) ? remote.stock : structuredClone(DEFAULT_DATA.stock),
+          donors: Array.isArray(remote.donors) ? remote.donors : structuredClone(DEFAULT_DATA.donors),
+          appeals: Array.isArray(remote.appeals) ? remote.appeals : structuredClone(DEFAULT_DATA.appeals),
+          history: Array.isArray(remote.history) ? remote.history : structuredClone(DEFAULT_DATA.history)
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        renderAll();
+      } else {
+        await setDoc(BOARD_DOC_REF, {
+          ...state,
+          updatedAtISO: new Date().toISOString()
+        });
+      }
+    },
+    (err) => {
+      console.error("Firestore listener error:", err);
+    }
+  );
 }
 
 function recordUndoPoint() {
@@ -311,8 +371,8 @@ function renderAppeals() {
       const compatibleDonors = getCompatibleEligibleDonors(appeal.blood);
       const donorSummary = compatibleDonors.length
         ? compatibleDonors
-            .map(d => `${escapeHTML(d.name)} (${escapeHTML(d.blood)}, ${escapeHTML(d.phone)})`)
-            .join(" • ")
+          .map(d => `${escapeHTML(d.name)} (${escapeHTML(d.blood)}, ${escapeHTML(d.phone)})`)
+          .join(" • ")
         : "No eligible compatible donors currently free.";
 
       fallbackDonorsHTML = `
@@ -337,19 +397,17 @@ function renderAppeals() {
         </div>
         <div class="appeal-actions">
           <button class="btn btn-outline" onclick="copyAppealAlert('${escapeHTML(appeal.id)}')">Copy Alert</button>
-          ${
-            appeal.fulfilled
-              ? `<span class="status-tag status-eligible">Fulfilled (${escapeHTML(appeal.fulfilledWith || appeal.blood)})</span>`
-              : `<button class="btn btn-success" onclick="markAppealFulfilled('${escapeHTML(appeal.id)}')">Mark Fulfilled</button>`
-          }
+          ${appeal.fulfilled
+        ? `<span class="status-tag status-eligible">Fulfilled (${escapeHTML(appeal.fulfilledWith || appeal.blood)})</span>`
+        : `<button class="btn btn-success" onclick="markAppealFulfilled('${escapeHTML(appeal.id)}')">Mark Fulfilled</button>`
+      }
         </div>
         ${compatibilityPromptHTML}
         ${fallbackDonorsHTML}
-        ${
-          !appeal.fulfilled && appeal.lastError
-            ? `<div class="error-banner">${escapeHTML(appeal.lastError)}</div>`
-            : ""
-        }
+        ${!appeal.fulfilled && appeal.lastError
+        ? `<div class="error-banner">${escapeHTML(appeal.lastError)}</div>`
+        : ""
+      }
       </div>
     `;
   }).join("");
@@ -396,18 +454,16 @@ function renderDonors() {
           <strong>${escapeHTML(donor.name)}</strong>
           <div class="hint">${escapeHTML(donor.sector)}</div>
           <div class="hint">Phone: ${escapeHTML(donor.phone)}</div>
-          ${
-            status.eligible
-              ? ""
-              : `<div class="cooldown-bar"><div class="cooldown-fill" style="width:${status.progressPct}%"></div></div>`
-          }
+          ${status.eligible
+        ? ""
+        : `<div class="cooldown-bar"><div class="cooldown-fill" style="width:${status.progressPct}%"></div></div>`
+      }
         </div>
         <div>
-          ${
-            status.eligible
-              ? `<button class="btn btn-warn full-width" onclick="logDonation('${escapeHTML(donor.id)}')">Log Donation (+1 Stock &amp; Lock 90d)</button>`
-              : `<button class="btn btn-outline full-width" disabled>Locked for Safety (${status.elapsed}/90d)</button>`
-          }
+          ${status.eligible
+        ? `<button class="btn btn-warn full-width" onclick="logDonation('${escapeHTML(donor.id)}')">Log Donation (+1 Stock &amp; Lock 90d)</button>`
+        : `<button class="btn btn-outline full-width" disabled>Locked for Safety (${status.elapsed}/90d)</button>`
+      }
         </div>
       </div>
     `;
@@ -437,7 +493,7 @@ function renderHistory() {
   `).join("");
 }
 
-window.adjustStock = function(stockId, delta) {
+window.adjustStock = function (stockId, delta) {
   const item = state.stock.find(s => s.id === stockId);
   if (!item) return;
   const nextUnits = Math.max(0, item.units + delta);
@@ -456,7 +512,7 @@ window.adjustStock = function(stockId, delta) {
   renderAll();
 };
 
-window.logDonation = function(donorId) {
+window.logDonation = function (donorId) {
   const donor = state.donors.find(d => d.id === donorId);
   if (!donor) return;
 
@@ -480,7 +536,7 @@ window.logDonation = function(donorId) {
   renderAll();
 };
 
-window.fulfillWithCompatible = function(appealId, substituteBlood) {
+window.fulfillWithCompatible = function (appealId, substituteBlood) {
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal || appeal.fulfilled) return;
 
@@ -510,7 +566,7 @@ window.fulfillWithCompatible = function(appealId, substituteBlood) {
   renderAll();
 };
 
-window.dismissCompatPrompt = function(appealId) {
+window.dismissCompatPrompt = function (appealId) {
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal) return;
   appeal.promptDismissed = true;
@@ -518,7 +574,7 @@ window.dismissCompatPrompt = function(appealId) {
   renderAppeals();
 };
 
-window.markAppealFulfilled = function(appealId) {
+window.markAppealFulfilled = function (appealId) {
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal || appeal.fulfilled) return;
 
@@ -577,7 +633,7 @@ window.markAppealFulfilled = function(appealId) {
   renderAll();
 };
 
-window.copyAppealAlert = function(appealId) {
+window.copyAppealAlert = function (appealId) {
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal) return;
 
@@ -817,56 +873,6 @@ document.getElementById("toggleDonorFormBtn").addEventListener("click", () => {
   document.getElementById("donorForm").classList.toggle("hidden");
 });
 
-/* ---------------- WHO / International Donor Screening Gate --------------- */
-
-function evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue }) {
-  const reasons = [];
-
-  if (!Number.isFinite(age) || age < 18 || age > 65) {
-    reasons.push(
-      `Age ${age} is outside international whole-blood donor limits (must be 18–65 years).`
-    );
-  }
-
-  if (!Number.isFinite(weight) || weight < 50) {
-    reasons.push(
-      `Weight ${weight} kg is below the WHO 50 kg minimum safety threshold.`
-    );
-  }
-
-  if (chronicIssue === "HEPATITIS_HIV") {
-    reasons.push(
-      "Permanent deferral under international blood safety standards: Hepatitis B/C, HIV, or Syphilis history."
-    );
-  } else if (chronicIssue === "HEART_CANCER") {
-    reasons.push(
-      "Permanent medical deferral: Serious cardiovascular disease, malignancy, or bleeding disorder."
-    );
-  } else if (chronicIssue === "LOW_HB_PREGNANCY") {
-    reasons.push(
-      "Temporary deferral: Severe anemia (low hemoglobin) or pregnancy/postpartum recovery period."
-    );
-  }
-
-  if (recentIllness === "DENGUE") {
-    reasons.push(
-      "Temporary deferral: Dengue fever requires at least 28 days of full symptom-free recovery before donation."
-    );
-  } else if (recentIllness === "MALARIA_TYPHOID") {
-    reasons.push(
-      "Temporary deferral: Recent malaria, typhoid, fever, or antibiotic course requires medical clearance after recovery."
-    );
-  } else if (recentIllness === "SURGERY_TATTOO") {
-    reasons.push(
-      "Temporary 6–12 month deferral: Recent major surgery, transfusion, tattoo, or piercing."
-    );
-  }
-
-  return {
-    eligible: reasons.length === 0,
-    reasons
-  };
-}
 
 document.getElementById("appealForm").addEventListener("submit", e => {
   e.preventDefault();
@@ -960,3 +966,4 @@ document.getElementById("resetDemoBtn").addEventListener("click", () => {
 });
 
 renderAll();
+subscribeToLiveBoard()
