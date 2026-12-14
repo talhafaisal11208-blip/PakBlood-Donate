@@ -899,8 +899,7 @@ if (donorFormEl) {
 
     const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
     const errBox = document.getElementById("donorScreeningError");
-    const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
-
+    
     if (!screening.eligible) {
       const reasonText =
         Array.isArray(screening.reasons) && screening.reasons.length
