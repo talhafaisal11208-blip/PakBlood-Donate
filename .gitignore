@@ -1,0 +1,8 @@
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# Local exported reports
+pakblood-history-report-*.html

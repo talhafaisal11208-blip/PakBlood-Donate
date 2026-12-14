@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PakBlood — Verified Donor, Blood Stock & 90-Day Cooldown Board</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>PakBlood</h1>
+        <p class="subtitle">Blood Compatibility Matcher, Live Blood Bank Stock, 90-Day Cooldown Lock &amp; History Log</p>
+      </div>
+      <div class="topbar-actions">
+        <button id="undoBtn" class="btn btn-outline" disabled>Undo Last Action</button>
+        <button id="exportBtn" class="btn btn-outline">Export Printable History</button>
+        <button id="resetDemoBtn" class="btn btn-outline">Reset Demo Data</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Left Column: Filters & Register Appeal -->
+    <aside class="sidebar-column">
+      <section class="panel">
+        <h2>1. Filter &amp; Compatibility Matcher</h2>
+        <div class="form-group">
+          <label for="recipientBlood">Patient / Recipient Blood Group</label>
+          <select id="recipientBlood">
+            <option value="ALL">Show All Blood Groups</option>
+            <option value="O-">O- (Universal Donor Needed)</option>
+            <option value="O+">O+</option>
+            <option value="A-">A-</option>
+            <option value="A+">A+</option>
+            <option value="B-">B-</option>
+            <option value="B+">B+</option>
+            <option value="AB-">AB-</option>
+            <option value="AB+">AB+ (Universal Recipient)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="sectorFilter">Hospital / Area (Rawalpindi &amp; Islamabad)</label>
+          <select id="sectorFilter">
+            <option value="ALL">All Sectors / Hospitals</option>
+            <option value="I-12 / NUTECH Area">I-12 / NUTECH Area</option>
+            <option value="PIMS Hospital (G-8)">PIMS Hospital (G-8)</option>
+            <option value="Holy Family Hospital">Holy Family Hospital</option>
+            <option value="CMH Rawalpindi">CMH Rawalpindi</option>
+            <option value="Shifa International (H-8)">Shifa International (H-8)</option>
+            <option value="Bahria Town Phase 7">Bahria Town Phase 7</option>
+          </select>
+        </div>
+
+        <div class="checkbox-row">
+          <input type="checkbox" id="onlyEligibleCheck" />
+          <label for="onlyEligibleCheck">Show only eligible donors (90-day cooldown passed)</label>
+        </div>
+
+        <div id="compatibilityBanner" class="info-banner">
+          Select a recipient blood group above to auto-highlight medically compatible donors.
+        </div>
+
+        <hr class="divider" />
+
+        <h2>2. Post Urgent Hospital Appeal</h2>
+        <form id="appealForm">
+          <div class="form-group">
+            <label for="patientLabel">Patient / Case Title</label>
+            <input type="text" id="patientLabel" placeholder="e.g., Trauma Ward Bed 4" required />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="appealBlood">Blood Needed</label>
+              <select id="appealBlood" required>
+                <option value="O-">O-</option>
+                <option value="O+">O+</option>
+                <option value="A-">A-</option>
+                <option value="A+">A+</option>
+                <option value="B-">B-</option>
+                <option value="B+">B+</option>
+                <option value="AB-">AB-</option>
+                <option value="AB+">AB+</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="appealUnits">Units</label>
+              <input type="number" id="appealUnits" min="1" max="10" value="2" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="appealHospital">Hospital / Sector</label>
+            <select id="appealHospital" required>
+              <option value="PIMS Hospital (G-8)">PIMS Hospital (G-8)</option>
+              <option value="Holy Family Hospital">Holy Family Hospital</option>
+              <option value="CMH Rawalpindi">CMH Rawalpindi</option>
+              <option value="Shifa International (H-8)">Shifa International (H-8)</option>
+              <option value="I-12 / NUTECH Area">I-12 / NUTECH Area</option>
+              <option value="Bahria Town Phase 7">Bahria Town Phase 7</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="appealContact">Attendant Contact</label>
+            <input type="text" id="appealContact" placeholder="e.g., 0300-5551234" required />
+          </div>
+          <button type="submit" class="btn btn-primary full-width">Publish Urgent Appeal</button>
+        </form>
+      </section>
+    </aside>
+
+    <!-- Right Column: Stats, Available Blood Stock, Appeals, Donors & History -->
+    <section class="content-column">
+      <div class="stats-bar" id="statsBar"></div>
+
+      <!-- Available Blood Bank Stock -->
+      <div class="panel">
+        <div class="section-header">
+          <div>
+            <h2>Available Blood Bank Stock</h2>
+            <span class="hint">Live units available across hospitals &amp; blood groups</span>
+          </div>
+          <button id="toggleStockFormBtn" class="btn btn-small">+ Add Stock Batch</button>
+        </div>
+
+        <form id="stockForm" class="sub-form hidden">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="stockBlood">Blood Group</label>
+              <select id="stockBlood" required>
+                <option value="O-">O-</option>
+                <option value="O+">O+</option>
+                <option value="A-">A-</option>
+                <option value="A+">A+</option>
+                <option value="B-">B-</option>
+                <option value="B+">B+</option>
+                <option value="AB-">AB-</option>
+                <option value="AB+">AB+</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="stockUnits">Units to Add</label>
+              <input type="number" id="stockUnits" min="1" max="50" value="2" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="stockHospital">Blood Bank / Hospital</label>
+            <select id="stockHospital" required>
+              <option value="PIMS Hospital (G-8)">PIMS Hospital (G-8)</option>
+              <option value="Holy Family Hospital">Holy Family Hospital</option>
+              <option value="CMH Rawalpindi">CMH Rawalpindi</option>
+              <option value="Shifa International (H-8)">Shifa International (H-8)</option>
+              <option value="I-12 / NUTECH Area">I-12 / NUTECH Area</option>
+              <option value="Bahria Town Phase 7">Bahria Town Phase 7</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Stock Batch</button>
+        </form>
+
+        <div id="stockGrid" class="stock-grid"></div>
+      </div>
+
+      <!-- Active Hospital Appeals -->
+      <div class="panel">
+        <div class="section-header">
+          <h2>Active Hospital Appeals</h2>
+          <span class="hint">Click "Mark Fulfilled" to close request &amp; deduct stock if available</span>
+        </div>
+        <div id="appealsList" class="cards-stack"></div>
+      </div>
+
+      <!-- Verified Donor Directory -->
+      <div class="panel">
+        <div class="section-header">
+          <h2>Verified Donor Directory</h2>
+          <button id="toggleDonorFormBtn" class="btn btn-small">+ Register Donor</button>
+        </div>
+
+        <form id="donorForm" class="sub-form hidden">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="donorName">Donor Full Name</label>
+              <input type="text" id="donorName" placeholder="e.g., Hamza Tariq" required />
+            </div>
+            <div class="form-group">
+              <label for="donorBlood">Blood Group</label>
+              <select id="donorBlood" required>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="donorAge">Age (Years — Min 18, Max 65)</label>
+              <input type="number" id="donorAge" min="10" max="100" placeholder="e.g., 24" required />
+            </div>
+            <div class="form-group">
+              <label for="donorWeight">Weight (kg — Min 50 kg)</label>
+              <input type="number" id="donorWeight" min="25" max="200" placeholder="e.g., 64" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="donorSector">Sector / Area</label>
+              <select id="donorSector" required>
+                <option value="I-12 / NUTECH Area">I-12 / NUTECH Area</option>
+                <option value="PIMS Hospital (G-8)">PIMS Hospital (G-8)</option>
+                <option value="Holy Family Hospital">Holy Family Hospital</option>
+                <option value="CMH Rawalpindi">CMH Rawalpindi</option>
+                <option value="Shifa International (H-8)">Shifa International (H-8)</option>
+                <option value="Bahria Town Phase 7">Bahria Town Phase 7</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="donorPhone">Phone</label>
+              <input type="text" id="donorPhone" placeholder="0312-9876543" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="donorRecentIllness">Recent Illness / Vector-Borne History (Last 28 Days)</label>
+            <select id="donorRecentIllness" required>
+              <option value="NONE">None — Healthy &amp; symptom-free for 28+ days</option>
+              <option value="DENGUE">Dengue Fever / Viral Hemorrhagic Symptoms (Last 28 days)</option>
+              <option value="MALARIA_TYPHOID">Malaria, Typhoid, or High Fever / Antibiotics (Last 28 days)</option>
+              <option value="SURGERY_TATTOO">Major Surgery, Blood Transfusion, or Tattoo/Piercing (Last 6 months)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="donorChronicIssue">Serious / Chronic Medical Conditions (WHO Safety Check)</label>
+            <select id="donorChronicIssue" required>
+              <option value="NONE">None — No chronic blood-borne, cardiac, or oncology conditions</option>
+              <option value="HEPATITIS_HIV">Hepatitis B / Hepatitis C / HIV / Syphilis</option>
+              <option value="HEART_CANCER">Serious Heart Disease, Cancer, or Bleeding Disorder</option>
+              <option value="LOW_HB_PREGNANCY">Severe Anemia (Low Hemoglobin) or Pregnancy / Recent Delivery</option>
+            </select>
+          </div>
+
+          <div id="donorScreeningError" class="error-banner hidden"></div>
+
+          <button type="submit" class="btn btn-primary full-width" style="margin-top:10px">
+            Verify Eligibility &amp; Register Donor
+          </button>
+        </form>
+
+        <div id="donorsGrid" class="donors-grid"></div>
+      </div>
+
+      <!-- Blood Bank History -->
+      <div class="panel">
+        <div class="section-header">
+          <div>
+            <h2>Blood Bank History</h2>
+            <span class="hint">Audit trail of donations, appeals, fulfillment, and stock movements</span>
+          </div>
+          <div class="filter-pills" id="historyFilterPills">
+            <button class="pill-btn active" data-filter="ALL">All</button>
+            <button class="pill-btn" data-filter="DONATION">Donations</button>
+            <button class="pill-btn" data-filter="APPEAL">Appeals</button>
+            <button class="pill-btn" data-filter="STOCK">Stock</button>
+          </div>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
