@@ -1,8 +1,41 @@
-# OS & editor files
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+serviceAccountKey.json
+
+# Firebase local files
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+.runtimeconfig.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
 .DS_Store
 Thumbs.db
-.vscode/*
-!.vscode/extensions.json
+desktop.ini
 
-# Local exported reports
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Build and temp output
+dist/
+build/
+.cache/
+tmp/
+*.tmp
+*.mjs.bak
+
+# Exported reports
 pakblood-history-report-*.html
