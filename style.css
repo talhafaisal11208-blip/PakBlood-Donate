@@ -546,6 +546,16 @@ input[readonly] {
   margin-bottom: 12px;
 }
 
+h3 {
+  font-size: 14px;
+  margin: 18px 0 8px;
+  color: var(--muted);
+}
+
+.history-item.type-NETWORK {
+  border-left-color: #38bdf8;
+}
+
 /* ---------- Logo ---------- */
 .brand-title {
   display: flex;

@@ -41,6 +41,7 @@ const PERMISSIONS = {
     "appeal:manage",
     "donor:register",
     "donor:manage",
+    "hospital:network",
     "admin:tools"
   ],
   donor: ["donor:register"],
@@ -158,17 +159,38 @@ function phoneForWhatsApp(phone) {
   return d;
 }
 
-function contactButtonsHTML(phone, message) {
+function contactButtonsHTML(phone, message, onclickJs = "") {
+  const extra = onclickJs ? ` onclick="${escapeHTML(onclickJs)}"` : "";
   const telHref = escapeHTML("tel:" + normalizePhone(phone));
   const waHref = escapeHTML(
     `https://wa.me/${phoneForWhatsApp(phone)}?text=${encodeURIComponent(message)}`
   );
   return `
     <div class="contact-actions">
-      <a class="btn btn-success btn-small" href="${telHref}">📞 Call</a>
-      <a class="btn btn-outline btn-small" href="${waHref}" target="_blank" rel="noopener">💬 WhatsApp</a>
+      <a class="btn btn-success btn-small" href="${telHref}"${extra}>📞 Call</a>
+      <a class="btn btn-outline btn-small" href="${waHref}" target="_blank" rel="noopener"${extra}>💬 WhatsApp</a>
     </div>`;
 }
+
+const HOSPITAL_NAMES = [
+  "PIMS Hospital (G-8)",
+  "Holy Family Hospital",
+  "CMH Rawalpindi",
+  "Shifa International (H-8)",
+  "I-12 / NUTECH Area",
+  "Bahria Town Phase 7"
+];
+
+// DEMO blood-bank numbers only. Replace with the real ones here,
+// or edit them live inside the app (hospital login -> "Edit number").
+const DEMO_HOSPITAL_CONTACTS = {
+  "PIMS Hospital (G-8)": "051-9000001",
+  "Holy Family Hospital": "051-9000002",
+  "CMH Rawalpindi": "051-9000003",
+  "Shifa International (H-8)": "051-9000004",
+  "I-12 / NUTECH Area": "051-9000005",
+  "Bahria Town Phase 7": "051-9000006"
+};
 
 const DEFAULT_DATA = {
   stock: [
@@ -226,7 +248,12 @@ function normalizeState(raw) {
     stock: Array.isArray(raw?.stock) ? raw.stock : base.stock,
     donors: Array.isArray(raw?.donors) ? raw.donors : base.donors,
     appeals: Array.isArray(raw?.appeals) ? raw.appeals : base.appeals,
-    history: Array.isArray(raw?.history) ? raw.history : base.history
+    history: Array.isArray(raw?.history) ? raw.history : base.history,
+    hospitalRequests: Array.isArray(raw?.hospitalRequests) ? raw.hospitalRequests : [],
+    hospitalContacts: {
+      ...DEMO_HOSPITAL_CONTACTS,
+      ...(raw?.hospitalContacts && typeof raw.hospitalContacts === "object" ? raw.hospitalContacts : {})
+    }
   };
 
   s.donors = s.donors.map(d => ({
@@ -700,6 +727,125 @@ function renderMyProfile() {
     </div>`;
 }
 
+/* ---------- Hospital network: urgent requests between hospitals ---------- */
+
+function hospitalUnits(hospital, blood) {
+  return state.stock
+    .filter(s => s.hospital === hospital && s.blood === blood)
+    .reduce((sum, s) => sum + s.units, 0);
+}
+
+function renderNetwork() {
+  if (!can("hospital:network") || !$("networkPanel")) return;
+  const me = session.name;
+  const others = HOSPITAL_NAMES.filter(h => h !== me);
+  const myNumber = state.hospitalContacts[me] || "";
+
+  // "Send To" dropdown (keeps the current choice)
+  const sel = $("networkTarget");
+  const prev = sel.value || "ALL";
+  sel.innerHTML =
+    `<option value="ALL">All other hospitals</option>` +
+    others.map(h => `<option value="${escapeHTML(h)}">${escapeHTML(h)}</option>`).join("");
+  sel.value = prev === "ALL" || others.includes(prev) ? prev : "ALL";
+
+  const blood = $("networkBlood").value;
+  const units = Math.max(1, Number($("networkUnits").value) || 1);
+  const patient = $("networkPatient").value.trim() || "an urgent patient";
+  const allowed = COMPATIBLE_DONORS[blood] || [blood];
+
+  // --- Other hospitals: stock + contact ---
+  const rows = others
+    .map(h => {
+      const exact = hospitalUnits(h, blood);
+      const compat = allowed
+        .filter(g => g !== blood)
+        .map(g => ({ g, u: hospitalUnits(h, g) }))
+        .filter(x => x.u > 0);
+      return { h, exact, compat, compatTotal: compat.reduce((n, x) => n + x.u, 0) };
+    })
+    .sort((a, b) => (b.exact - a.exact) || (b.compatTotal - a.compatTotal));
+
+  $("networkDirectory").innerHTML = rows.map(r => {
+    const phone = state.hospitalContacts[r.h] || "";
+    const tag =
+      r.exact >= units
+        ? `<span class="status-tag status-eligible">Has ${escapeHTML(blood)}</span>`
+        : r.exact + r.compatTotal >= units
+          ? `<span class="status-tag status-locked">Compatible stock</span>`
+          : `<span class="status-tag status-locked">Low / none</span>`;
+    const msg =
+      `URGENT blood request from ${me}: we need ${units} unit(s) of ${blood} (or compatible) for ${patient}. ` +
+      `Please reply if you can supply. Our contact: ${myNumber || "—"}`;
+    const logJs = `logHospitalContact('${r.h}', '${blood}', ${units})`;
+    return `
+      <div class="match-group">
+        <div class="match-row" style="border-top:none;padding:0">
+          <div>
+            <strong>${escapeHTML(r.h)}</strong> ${tag}
+            <div class="hint">${escapeHTML(blood)} stock: ${r.exact} unit(s)${r.compat.length
+        ? ` • Compatible: ${r.compat.map(x => `${escapeHTML(x.g)}: ${x.u}`).join(", ")}` : ""}</div>
+            <div class="hint">Blood bank phone: ${phone ? escapeHTML(phone) : "not set"}</div>
+          </div>
+          <div class="contact-actions">
+            ${phone ? contactButtonsHTML(phone, msg, logJs) : ""}
+            <button class="btn btn-outline btn-small" onclick="editHospitalContact('${escapeHTML(r.h)}')">Edit number</button>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+
+  // --- Incoming requests ---
+  const incoming = state.hospitalRequests.filter(
+    r => !r.resolved && r.fromHospital !== me && (r.toHospital === "ALL" || r.toHospital === me)
+  );
+  $("incomingRequests").innerHTML = incoming.length
+    ? incoming.map(r => {
+      const theirPhone = state.hospitalContacts[r.fromHospital] || "";
+      const myStock = hospitalUnits(me, r.blood);
+      const msg =
+        `Hello ${r.fromHospital}, this is ${me} regarding your urgent request for ${r.units} unit(s) of ${r.blood}. ` +
+        `We currently have ${myStock} unit(s) of ${r.blood}. Contact: ${myNumber || "—"}`;
+      return `
+        <div class="appeal-card">
+          <div>
+            <div>
+              <span class="blood-pill">${escapeHTML(r.blood)}</span>
+              <strong>${escapeHTML(r.fromHospital)}</strong> needs ${r.units} unit(s)
+            </div>
+            <div class="hint" style="margin-top:4px">
+              ${escapeHTML(r.patient)}${r.note ? ` • ${escapeHTML(r.note)}` : ""} • ${escapeHTML(formatTimeLabel(r.createdAtISO))}
+            </div>
+            <div class="hint">Your ${escapeHTML(r.blood)} stock: ${myStock} unit(s)</div>
+          </div>
+          <div class="appeal-actions">
+            ${theirPhone ? contactButtonsHTML(theirPhone, msg) : ""}
+            <button class="btn btn-success btn-small" onclick="resolveHospitalRequest('${escapeHTML(r.id)}')">Mark Resolved</button>
+          </div>
+        </div>`;
+    }).join("")
+    : `<p class="hint">No incoming requests right now.</p>`;
+
+  // --- Requests I sent ---
+  const sent = state.hospitalRequests.filter(r => r.fromHospital === me).slice(0, 10);
+  $("sentRequests").innerHTML = sent.length
+    ? sent.map(r => `
+        <div class="appeal-card ${r.resolved ? "fulfilled" : ""}">
+          <div>
+            <span class="blood-pill">${escapeHTML(r.blood)}</span>
+            <strong>${r.units} unit(s)</strong> → ${r.toHospital === "ALL" ? "All hospitals" : escapeHTML(r.toHospital)}
+            <div class="hint" style="margin-top:4px">${escapeHTML(r.patient)}${r.note ? ` • ${escapeHTML(r.note)}` : ""} • ${escapeHTML(formatTimeLabel(r.createdAtISO))}</div>
+          </div>
+          <div class="appeal-actions">
+            ${r.resolved
+        ? `<span class="status-tag status-eligible">Resolved</span>`
+        : `<span class="status-tag status-locked">Open</span>
+               <button class="btn btn-success btn-small" onclick="resolveHospitalRequest('${escapeHTML(r.id)}')">Mark Resolved</button>`}
+          </div>
+        </div>`).join("")
+    : `<p class="hint">You have not sent any requests yet.</p>`;
+}
+
 /* Donor: open appeals compatible with MY blood group, with direct contact */
 function renderHelpAppeals() {
   const box = $("helpAppealsList");
@@ -829,6 +975,7 @@ function renderAll() {
   renderDonors();
   renderMyProfile();
   renderHelpAppeals();
+  renderNetwork();
   renderMatchedDonors();
   renderHistory();
 }
@@ -1652,6 +1799,103 @@ $("resetDemoBtn").addEventListener("click", () => {
   saveState();
   renderAll();
 });
+
+/* ---------------- Inter-hospital actions ---------------- */
+
+$("networkForm").addEventListener("input", renderNetwork);
+
+$("networkForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!guard("hospital:network")) return;
+
+  const blood = $("networkBlood").value;
+  const units = Number($("networkUnits").value);
+  const patient = $("networkPatient").value.trim();
+  const note = $("networkNote").value.trim();
+  const target = $("networkTarget").value || "ALL";
+
+  if (!patient || !Number.isFinite(units) || units < 1) {
+    setNotice("Please enter the patient / case and at least 1 unit.");
+    return;
+  }
+
+  recordUndoPoint();
+  state.hospitalRequests.unshift({
+    id: "R-" + Date.now(),
+    fromHospital: session.name,
+    toHospital: target,
+    blood,
+    units,
+    patient,
+    note,
+    resolved: false,
+    createdAtISO: new Date().toISOString()
+  });
+
+  addHistoryEntry(
+    "NETWORK",
+    `Urgent request to ${target === "ALL" ? "all hospitals" : target}: ${units} unit(s) ${blood}`,
+    `${patient}${note ? ` • ${note}` : ""} • From ${session.name}`
+  );
+  setNotice(`Urgent request sent to ${target === "ALL" ? "all other hospitals" : target}.`);
+
+  $("networkPatient").value = "";
+  $("networkNote").value = "";
+  saveState();
+  renderAll();
+});
+
+window.logHospitalContact = function (hospital, blood, units) {
+  if (!can("hospital:network")) return;
+  addHistoryEntry(
+    "NETWORK",
+    `${session.name} contacted ${hospital}`,
+    `Asked for ${units} unit(s) of ${blood} via call / WhatsApp.`
+  );
+  saveState();
+  renderHistory();
+  renderStats();
+};
+
+window.editHospitalContact = function (hospital) {
+  if (!guard("hospital:network")) return;
+  const current = state.hospitalContacts[hospital] || "";
+  const next = window.prompt(`Blood bank phone number for ${hospital}:`, current);
+  if (next === null) return;
+  const value = next.trim();
+  if (value && normalizePhone(value).length < 7) {
+    setNotice("Please enter a valid phone number.");
+    return;
+  }
+  recordUndoPoint();
+  state.hospitalContacts[hospital] = value;
+  setNotice(`Updated blood bank number for ${hospital}.`);
+  saveState();
+  renderAll();
+};
+
+window.resolveHospitalRequest = function (requestId) {
+  if (!guard("hospital:network")) return;
+  const req = state.hospitalRequests.find(r => r.id === requestId);
+  if (!req || req.resolved) return;
+  const involved =
+    req.fromHospital === session.name || req.toHospital === "ALL" || req.toHospital === session.name;
+  if (!involved) {
+    setNotice("Permission denied: this request is not for your hospital.");
+    return;
+  }
+  recordUndoPoint();
+  req.resolved = true;
+  req.resolvedBy = session.name;
+  addHistoryEntry(
+    "NETWORK",
+    `Request resolved: ${req.units} unit(s) ${req.blood} (${req.fromHospital})`,
+    `Marked resolved by ${session.name}.`
+  );
+  setNotice("Request marked as resolved.");
+  saveState();
+  renderAll();
+};
 
 /* ---------------- Start ---------------- */
 subscribeToLiveBoard();
