@@ -20,11 +20,77 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const BOARD_DOC_REF = doc(db, "pakblood_boards", "twin_cities_main");
 
-const STORAGE_KEY = "pakblood_hackathon_v4";
+const STORAGE_KEY = "pakblood_hackathon_v5";
+const SESSION_KEY = "pakblood_session_v1";
 const COOLDOWN_DAYS = 90;
 
+// !! CHANGE THIS before sharing. See note: front-end codes are NOT real security.
+const HOSPITAL_PASSCODE = "PakBlood@2026";
+
+/* =====================================================================
+   ROLES & PERMISSIONS
+   hospital : full admin control (everything)
+   donor    : can write ONLY their own donor profile; everything else read-only
+   receiver : can write ONLY blood appeals (post / cancel own); rest read-only
+   ===================================================================== */
+const PERMISSIONS = {
+  hospital: [
+    "stock:write",
+    "appeal:create",
+    "appeal:cancelOwn",
+    "appeal:manage",
+    "donor:register",
+    "donor:manage",
+    "admin:tools"
+  ],
+  donor: ["donor:register"],
+  receiver: ["appeal:create", "appeal:cancelOwn"]
+};
+
+const ROLE_META = {
+  hospital: {
+    label: "Hospital Admin",
+    desc: "Full control: manage blood stock, donors, appeals, history, export and reset."
+  },
+  donor: {
+    label: "Donor",
+    desc: "Register and edit your own donor profile. All other sections are view-only."
+  },
+  receiver: {
+    label: "Receiver",
+    desc: "Post urgent blood appeals for your patient. All other sections are view-only."
+  }
+};
+
+let session = loadSession();
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    const s = raw ? JSON.parse(raw) : null;
+    return s && PERMISSIONS[s.role] ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(s) {
+  session = s;
+  if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+function can(permission) {
+  return Boolean(session && PERMISSIONS[session.role]?.includes(permission));
+}
+
+function guard(permission) {
+  if (can(permission)) return true;
+  setNotice("Permission denied: your role cannot do this action.");
+  return false;
+}
+
 // Recipient blood group -> medically compatible red-cell donor blood groups
-// O- donates to all 8 groups; AB- receives all Rh-negative groups (O-, A-, B-, AB-); AB+ receives all 8 groups.
 const COMPATIBLE_DONORS = {
   "O-": ["O-"],
   "O+": ["O-", "O+"],
@@ -35,6 +101,8 @@ const COMPATIBLE_DONORS = {
   "AB-": ["O-", "A-", "B-", "AB-"],
   "AB+": ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"]
 };
+
+const $ = id => document.getElementById(id);
 
 function daysAgoISO(days) {
   const d = new Date();
@@ -72,6 +140,36 @@ function escapeHTML(value) {
     .replace(/'/g, "&#39;");
 }
 
+function normalizePhone(value) {
+  return String(value ?? "").replace(/\D/g, "");
+}
+
+function maskPhone(phone) {
+  const p = String(phone ?? "");
+  if (p.length < 7) return "••••";
+  return p.slice(0, 4) + "•••" + p.slice(-2);
+}
+
+/* ---------- Direct contact helpers (Call / WhatsApp) ---------- */
+function phoneForWhatsApp(phone) {
+  const d = normalizePhone(phone);
+  if (d.startsWith("92")) return d;
+  if (d.startsWith("0")) return "92" + d.slice(1);
+  return d;
+}
+
+function contactButtonsHTML(phone, message) {
+  const telHref = escapeHTML("tel:" + normalizePhone(phone));
+  const waHref = escapeHTML(
+    `https://wa.me/${phoneForWhatsApp(phone)}?text=${encodeURIComponent(message)}`
+  );
+  return `
+    <div class="contact-actions">
+      <a class="btn btn-success btn-small" href="${telHref}">📞 Call</a>
+      <a class="btn btn-outline btn-small" href="${waHref}" target="_blank" rel="noopener">💬 WhatsApp</a>
+    </div>`;
+}
+
 const DEFAULT_DATA = {
   stock: [
     { id: "s1", blood: "O-", units: 4, hospital: "PIMS Hospital (G-8)" },
@@ -84,12 +182,12 @@ const DEFAULT_DATA = {
     { id: "s8", blood: "AB-", units: 0, hospital: "CMH Rawalpindi" }
   ],
   donors: [
-    { id: "d1", name: "Bilal Ahmed", blood: "O-", sector: "I-12 / NUTECH Area", phone: "0301-5123490", lastDonatedISO: daysAgoISO(120) },
-    { id: "d2", name: "Usman Farooq", blood: "B+", sector: "PIMS Hospital (G-8)", phone: "0333-8841209", lastDonatedISO: daysAgoISO(105) },
-    { id: "d3", name: "Ayesha Siddiqui", blood: "A+", sector: "Shifa International (H-8)", phone: "0321-4490123", lastDonatedISO: daysAgoISO(22) },
-    { id: "d4", name: "Zainab Raza", blood: "O+", sector: "Holy Family Hospital", phone: "0345-7712398", lastDonatedISO: daysAgoISO(140) },
-    { id: "d5", name: "Hamza Kamran", blood: "AB-", sector: "CMH Rawalpindi", phone: "0315-6091827", lastDonatedISO: daysAgoISO(48) },
-    { id: "d6", name: "Saad Mahmood", blood: "A-", sector: "Bahria Town Phase 7", phone: "0300-9182736", lastDonatedISO: daysAgoISO(96) }
+    { id: "d1", name: "Bilal Ahmed", blood: "O-", sector: "I-12 / NUTECH Area", phone: "0301-5123490", age: 27, weight: 72, lastDonatedISO: daysAgoISO(120) },
+    { id: "d2", name: "Usman Farooq", blood: "B+", sector: "PIMS Hospital (G-8)", phone: "0333-8841209", age: 31, weight: 80, lastDonatedISO: daysAgoISO(105) },
+    { id: "d3", name: "Ayesha Siddiqui", blood: "A+", sector: "Shifa International (H-8)", phone: "0321-4490123", age: 25, weight: 58, lastDonatedISO: daysAgoISO(22) },
+    { id: "d4", name: "Zainab Raza", blood: "O+", sector: "Holy Family Hospital", phone: "0345-7712398", age: 29, weight: 60, lastDonatedISO: daysAgoISO(140) },
+    { id: "d5", name: "Hamza Kamran", blood: "AB-", sector: "CMH Rawalpindi", phone: "0315-6091827", age: 34, weight: 77, lastDonatedISO: daysAgoISO(48) },
+    { id: "d6", name: "Saad Mahmood", blood: "A-", sector: "Bahria Town Phase 7", phone: "0300-9182736", age: 26, weight: 68, lastDonatedISO: daysAgoISO(96) }
   ],
   appeals: [
     { id: "a1", patient: "Emergency Trauma ICU", blood: "AB-", units: 1, hospital: "CMH Rawalpindi", contact: "0300-5112233", fulfilled: false, promptDismissed: false },
@@ -121,32 +219,61 @@ const DEFAULT_DATA = {
   ]
 };
 
-let activeHistoryFilter = "ALL";
+/* Cleans up data from older versions (wrong field names, missing titles, etc.) */
+function normalizeState(raw) {
+  const base = structuredClone(DEFAULT_DATA);
+  const s = {
+    stock: Array.isArray(raw?.stock) ? raw.stock : base.stock,
+    donors: Array.isArray(raw?.donors) ? raw.donors : base.donors,
+    appeals: Array.isArray(raw?.appeals) ? raw.appeals : base.appeals,
+    history: Array.isArray(raw?.history) ? raw.history : base.history
+  };
 
+  s.donors = s.donors.map(d => ({
+    id: d.id || "d" + Date.now() + Math.random().toString(36).slice(2, 5),
+    name: d.name || "Unnamed donor",
+    blood: d.blood || d.bloodGroup || "O+",
+    sector: d.sector || d.hospital || "I-12 / NUTECH Area",
+    phone: d.phone || "",
+    age: d.age ?? null,
+    weight: d.weight ?? null,
+    lastDonatedISO: d.lastDonatedISO || d.lastDonationISO || null
+  }));
+
+  s.appeals = s.appeals.map(a => ({
+    ...a,
+    patient: a.patient || a.reason || "Urgent appeal"
+  }));
+
+  return s;
+}
+
+let activeHistoryFilter = "ALL";
 let state = loadCachedState();
 let undoSnapshot = null;
-let noticeMessage = "";
+let editingDonorId = null;
+let toastTimer = null;
 
 function loadCachedState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : structuredClone(DEFAULT_DATA);
+    return normalizeState(raw ? JSON.parse(raw) : DEFAULT_DATA);
   } catch {
-    return structuredClone(DEFAULT_DATA);
+    return normalizeState(DEFAULT_DATA);
   }
 }
 
 async function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  const clean = JSON.parse(JSON.stringify(state)); // strips undefined (Firestore rejects it)
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
   try {
     await setDoc(BOARD_DOC_REF, {
-      ...state,
+      ...clean,
       updatedAtISO: new Date().toISOString()
     });
   } catch (err) {
     console.error("Firestore sync error:", err);
     setNotice("Saved locally; could not reach cloud database right now.");
-    renderStats();
   }
 }
 
@@ -155,18 +282,12 @@ function subscribeToLiveBoard() {
     BOARD_DOC_REF,
     async (snap) => {
       if (snap.exists()) {
-        const remote = snap.data();
-        state = {
-          stock: Array.isArray(remote.stock) ? remote.stock : structuredClone(DEFAULT_DATA.stock),
-          donors: Array.isArray(remote.donors) ? remote.donors : structuredClone(DEFAULT_DATA.donors),
-          appeals: Array.isArray(remote.appeals) ? remote.appeals : structuredClone(DEFAULT_DATA.appeals),
-          history: Array.isArray(remote.history) ? remote.history : structuredClone(DEFAULT_DATA.history)
-        };
+        state = normalizeState(snap.data());
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        renderAll();
+        if (session) renderAll();
       } else {
         await setDoc(BOARD_DOC_REF, {
-          ...state,
+          ...JSON.parse(JSON.stringify(state)),
           updatedAtISO: new Date().toISOString()
         });
       }
@@ -179,12 +300,17 @@ function subscribeToLiveBoard() {
 
 function recordUndoPoint() {
   undoSnapshot = JSON.stringify(state);
-  const undoBtn = document.getElementById("undoBtn");
+  const undoBtn = $("undoBtn");
   if (undoBtn) undoBtn.disabled = false;
 }
 
 function setNotice(msg) {
-  noticeMessage = msg;
+  const toast = $("toast");
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.add("hidden"), 5000);
 }
 
 function addHistoryEntry(category, title, detail) {
@@ -198,11 +324,16 @@ function addHistoryEntry(category, title, detail) {
 }
 
 function getCooldownStatus(lastDonatedISO) {
+  // Never donated -> eligible straight away
+  if (!lastDonatedISO) {
+    return { eligible: true, neverDonated: true, elapsed: null, remaining: 0, unlockDate: "—", progressPct: 100 };
+  }
   const msPerDay = 1000 * 60 * 60 * 24;
   const elapsed = Math.floor((Date.now() - new Date(lastDonatedISO).getTime()) / msPerDay);
   const remaining = Math.max(0, COOLDOWN_DAYS - elapsed);
   return {
     eligible: remaining === 0,
+    neverDonated: false,
     elapsed,
     remaining,
     unlockDate: formatUnlockDate(lastDonatedISO),
@@ -216,15 +347,11 @@ function getAvailableUnitsForBlood(blood) {
     .reduce((sum, item) => sum + item.units, 0);
 }
 
-// Finds compatible blood types (other than the exact requested type) that have enough units in stock
 function getCompatibleStockOptions(neededBlood, requiredUnits) {
   const allowed = COMPATIBLE_DONORS[neededBlood] || [neededBlood];
   return allowed
     .filter(group => group !== neededBlood)
-    .map(group => ({
-      blood: group,
-      units: getAvailableUnitsForBlood(group)
-    }))
+    .map(group => ({ blood: group, units: getAvailableUnitsForBlood(group) }))
     .filter(opt => opt.units >= requiredUnits);
 }
 
@@ -238,7 +365,7 @@ function getCompatibleEligibleDonors(blood) {
 function deductBloodUnits(bloodGroup, unitsNeeded, preferredHospital) {
   let remaining = unitsNeeded;
   const batches = state.stock.filter(s => s.blood === bloodGroup && s.units > 0);
-  batches.sort((a, b) => (a.hospital === preferredHospital ? -1 : b.hospital === preferredHospital ? 1 : 0));
+  batches.sort((a, b) => (b.hospital === preferredHospital) - (a.hospital === preferredHospital));
 
   for (const batch of batches) {
     if (remaining <= 0) break;
@@ -249,18 +376,36 @@ function deductBloodUnits(bloodGroup, unitsNeeded, preferredHospital) {
   return remaining === 0;
 }
 
+function getMyDonor() {
+  if (!session || session.role !== "donor") return null;
+  const mine = normalizePhone(session.phone);
+  return state.donors.find(d => normalizePhone(d.phone) === mine) || null;
+}
+
+function isMyDonor(donor) {
+  return session?.role === "donor" && normalizePhone(donor.phone) === normalizePhone(session.phone);
+}
+
+function isMyAppeal(appeal) {
+  return (
+    session?.role === "receiver" &&
+    appeal.createdByPhone &&
+    appeal.createdByPhone === normalizePhone(session.phone)
+  );
+}
+
+/* =====================================================================
+   RENDERING
+   ===================================================================== */
+
 function renderStats() {
   const eligibleCount = state.donors.filter(d => getCooldownStatus(d.lastDonatedISO).eligible).length;
   const totalStockUnits = state.stock.reduce((sum, s) => sum + s.units, 0);
   const openAppeals = state.appeals.filter(a => !a.fulfilled).length;
-  const historyEvents = state.history.length;
+  const lastStatValue = can("admin:tools") ? state.history.length : state.donors.length;
+  const lastStatLabel = can("admin:tools") ? "History Log Entries" : "Registered Donors";
 
-  const noticeHTML = noticeMessage
-    ? `<div class="toast-notice" style="grid-column: 1 / -1;">${escapeHTML(noticeMessage)}</div>`
-    : "";
-
-  document.getElementById("statsBar").innerHTML = `
-    ${noticeHTML}
+  $("statsBar").innerHTML = `
     <div class="stat-card">
       <div class="stat-value" style="color:#fda4af">${totalStockUnits}</div>
       <div class="stat-label">Available Blood Units</div>
@@ -274,16 +419,17 @@ function renderStats() {
       <div class="stat-label">Active Hospital Appeals</div>
     </div>
     <div class="stat-card">
-      <div class="stat-value" style="color:#7dd3fc">${historyEvents}</div>
-      <div class="stat-label">History Log Entries</div>
+      <div class="stat-value" style="color:#7dd3fc">${lastStatValue}</div>
+      <div class="stat-label">${lastStatLabel}</div>
     </div>
   `;
 }
 
 function renderStock() {
-  const recipient = document.getElementById("recipientBlood").value;
-  const sector = document.getElementById("sectorFilter").value;
+  const recipient = $("recipientBlood").value;
+  const sector = $("sectorFilter").value;
   const compatibleSet = recipient === "ALL" ? null : COMPATIBLE_DONORS[recipient];
+  const canEdit = can("stock:write");
 
   const filteredStock = state.stock.filter(item => {
     const compatOk = !compatibleSet || compatibleSet.includes(item.blood);
@@ -291,7 +437,7 @@ function renderStock() {
     return compatOk && sectorOk;
   });
 
-  const grid = document.getElementById("stockGrid");
+  const grid = $("stockGrid");
   if (!filteredStock.length) {
     grid.innerHTML = `<p class="hint">No blood stock batches match this hospital/blood filter.</p>`;
     return;
@@ -300,6 +446,7 @@ function renderStock() {
   grid.innerHTML = filteredStock.map(item => {
     const isCritical = item.units <= 2;
     const isHighlighted = Boolean(compatibleSet && compatibleSet.includes(item.blood) && item.units > 0);
+    const id = escapeHTML(item.id);
     return `
       <div class="stock-card ${isCritical ? "critical" : ""} ${isHighlighted ? "highlighted" : ""}">
         <div>
@@ -312,43 +459,39 @@ function renderStock() {
           <div class="stock-units">${item.units} <span class="hint" style="font-size:12px;font-weight:500">unit(s)</span></div>
           <div class="hint">${escapeHTML(item.hospital)}</div>
         </div>
+        ${canEdit ? `
         <div class="stock-actions">
-          <button class="btn btn-outline" onclick="adjustStock('${escapeHTML(item.id)}', -1)" ${item.units === 0 ? "disabled" : ""}>-1</button>
-          <button class="btn btn-small" onclick="adjustStock('${escapeHTML(item.id)}', 1)">+1 Unit</button>
-        </div>
+          <button class="btn btn-outline" onclick="adjustStock('${id}', -1)" ${item.units === 0 ? "disabled" : ""}>-1</button>
+          <button class="btn btn-small" onclick="adjustStock('${id}', 1)">+1 Unit</button>
+          <button class="btn btn-danger" title="Delete batch" onclick="deleteStock('${id}')">✕</button>
+        </div>` : ""}
       </div>
     `;
   }).join("");
 }
 
-function renderAppeals() {
-  const container = document.getElementById("appealsList");
-  if (!state.appeals.length) {
-    container.innerHTML = `<p class="hint">No hospital appeals logged yet.</p>`;
-    return;
-  }
+function appealCardHTML(appeal) {
+  const availUnits = getAvailableUnitsForBlood(appeal.blood);
+  const hasEnoughDirect = availUnits >= appeal.units;
+  const isManager = can("appeal:manage");
+  const mine = isMyAppeal(appeal);
+  const id = escapeHTML(appeal.id);
+  const role = session?.role;
 
-  container.innerHTML = state.appeals.map(appeal => {
-    const availUnits = getAvailableUnitsForBlood(appeal.blood);
-    const hasEnoughDirect = availUnits >= appeal.units;
+  let compatibilityPromptHTML = "";
+  let fallbackDonorsHTML = "";
 
-    let compatibilityPromptHTML = "";
-    let fallbackDonorsHTML = "";
-
-    if (!appeal.fulfilled && !hasEnoughDirect) {
+  if (!appeal.fulfilled && !hasEnoughDirect) {
+    if (isManager) {
       const stockOptions = getCompatibleStockOptions(appeal.blood, appeal.units);
-
       if (stockOptions.length > 0 && !appeal.promptDismissed) {
         const optionLabels = stockOptions
           .map(opt => `<strong>${escapeHTML(opt.blood)}</strong> (${opt.units} unit(s) available)`)
           .join(", ");
-
         const buttonsHTML = stockOptions
-          .map(
-            opt => `<button class="btn btn-success btn-small" onclick="fulfillWithCompatible('${escapeHTML(appeal.id)}', '${escapeHTML(opt.blood)}')">
-                      Yes, Use ${escapeHTML(opt.blood)} Stock
-                    </button>`
-          )
+          .map(opt => `<button class="btn btn-success btn-small" onclick="fulfillWithCompatible('${id}', '${escapeHTML(opt.blood)}')">
+                        Yes, Use ${escapeHTML(opt.blood)} Stock
+                      </button>`)
           .join("");
 
         compatibilityPromptHTML = `
@@ -360,14 +503,15 @@ function renderAppeals() {
             </div>
             <div class="compat-prompt-actions">
               ${buttonsHTML}
-              <button class="btn btn-outline btn-small" onclick="dismissCompatPrompt('${escapeHTML(appeal.id)}')">
-                No, Keep Waiting
-              </button>
+              <button class="btn btn-outline btn-small" onclick="dismissCompatPrompt('${id}')">No, Keep Waiting</button>
             </div>
           </div>
         `;
       }
+    }
 
+    // Donors only see the appeal; hospital + receiver also see compatible donors to contact
+    if (role !== "donor") {
       const compatibleDonors = getCompatibleEligibleDonors(appeal.blood);
       const donorSummary = compatibleDonors.length
         ? compatibleDonors
@@ -382,42 +526,74 @@ function renderAppeals() {
         </div>
       `;
     }
+  }
 
-    return `
-      <div class="appeal-card ${appeal.fulfilled ? "fulfilled" : ""}">
+  let statusOrAction = "";
+  if (appeal.fulfilled) {
+    statusOrAction = `<span class="status-tag status-eligible">Fulfilled (${escapeHTML(appeal.fulfilledWith || appeal.blood)})</span>`;
+  } else if (isManager) {
+    statusOrAction = `<button class="btn btn-success" onclick="markAppealFulfilled('${id}')">Mark Fulfilled</button>`;
+  } else {
+    statusOrAction = `<span class="status-tag status-locked">Open</span>`;
+  }
+
+  let removeBtn = "";
+  if (isManager) {
+    removeBtn = `<button class="btn btn-danger" onclick="deleteAppeal('${id}')">Delete</button>`;
+  } else if (!appeal.fulfilled && mine && can("appeal:cancelOwn")) {
+    removeBtn = `<button class="btn btn-danger" onclick="deleteAppeal('${id}')">Cancel Request</button>`;
+  }
+
+  return `
+    <div class="appeal-card ${appeal.fulfilled ? "fulfilled" : ""}">
+      <div>
         <div>
-          <div>
-            <span class="blood-pill">${escapeHTML(appeal.blood)}</span>
-            <strong>${escapeHTML(appeal.patient)}</strong> • ${appeal.units} unit(s) needed
-            <span class="hint">(${availUnits} ${escapeHTML(appeal.blood)} unit(s) in bank stock)</span>
-          </div>
-          <div class="hint" style="margin-top:4px">
-            ${escapeHTML(appeal.hospital)} • Contact: <strong>${escapeHTML(appeal.contact)}</strong>
-          </div>
+          <span class="blood-pill">${escapeHTML(appeal.blood)}</span>
+          <strong>${escapeHTML(appeal.patient)}</strong> • ${appeal.units} unit(s) needed
+          <span class="hint">(${availUnits} ${escapeHTML(appeal.blood)} unit(s) in bank stock)</span>
         </div>
-        <div class="appeal-actions">
-          <button class="btn btn-outline" onclick="copyAppealAlert('${escapeHTML(appeal.id)}')">Copy Alert</button>
-          ${appeal.fulfilled
-        ? `<span class="status-tag status-eligible">Fulfilled (${escapeHTML(appeal.fulfilledWith || appeal.blood)})</span>`
-        : `<button class="btn btn-success" onclick="markAppealFulfilled('${escapeHTML(appeal.id)}')">Mark Fulfilled</button>`
-      }
+        <div class="hint" style="margin-top:4px">
+          ${escapeHTML(appeal.hospital)} • Contact: <strong>${escapeHTML(appeal.contact)}</strong>
+          ${appeal.reason ? ` • ${escapeHTML(appeal.reason)}` : ""}
+          ${appeal.createdBy ? ` • Posted by ${escapeHTML(appeal.createdBy)}` : ""}
         </div>
-        ${compatibilityPromptHTML}
-        ${fallbackDonorsHTML}
-        ${!appeal.fulfilled && appeal.lastError
-        ? `<div class="error-banner">${escapeHTML(appeal.lastError)}</div>`
-        : ""
-      }
       </div>
-    `;
-  }).join("");
+      <div class="appeal-actions">
+        <button class="btn btn-outline" onclick="copyAppealAlert('${id}')">Copy Alert</button>
+        ${statusOrAction}
+        ${removeBtn}
+      </div>
+      ${compatibilityPromptHTML}
+      ${fallbackDonorsHTML}
+      ${!appeal.fulfilled && appeal.lastError
+      ? `<div class="error-banner">${escapeHTML(appeal.lastError)}</div>`
+      : ""}
+    </div>
+  `;
+}
+
+function renderAppeals() {
+  const container = $("appealsList");
+  container.innerHTML = state.appeals.length
+    ? state.appeals.map(appealCardHTML).join("")
+    : `<p class="hint">No hospital appeals logged yet.</p>`;
+
+  // Receiver: personal list
+  const mineBox = $("myAppealsList");
+  if (mineBox && session?.role === "receiver") {
+    const mine = state.appeals.filter(isMyAppeal);
+    mineBox.innerHTML = mine.length
+      ? mine.map(appealCardHTML).join("")
+      : `<p class="hint">You have not posted any appeals yet. Use the form on the left.</p>`;
+  }
 }
 
 function renderDonors() {
-  const recipient = document.getElementById("recipientBlood").value;
-  const sector = document.getElementById("sectorFilter").value;
-  const onlyEligible = document.getElementById("onlyEligibleCheck").checked;
-  const banner = document.getElementById("compatibilityBanner");
+  const recipient = $("recipientBlood").value;
+  const sector = $("sectorFilter").value;
+  const onlyEligible = $("onlyEligibleCheck").checked;
+  const banner = $("compatibilityBanner");
+  const isManager = can("donor:manage");
 
   if (recipient === "ALL") {
     banner.textContent = "Showing all blood groups. O- can donate to all 8 types; AB- receives all Rh-negative types (O-, A-, B-, AB-).";
@@ -434,7 +610,7 @@ function renderDonors() {
     return compatOk && sectorOk && eligibleOk;
   });
 
-  const grid = document.getElementById("donorsGrid");
+  const grid = $("donorsGrid");
   if (!filtered.length) {
     grid.innerHTML = `<p class="hint">No donors match the current filter combination.</p>`;
     return;
@@ -442,36 +618,189 @@ function renderDonors() {
 
   grid.innerHTML = filtered.map(donor => {
     const status = getCooldownStatus(donor.lastDonatedISO);
+    const mine = isMyDonor(donor);
+    const id = escapeHTML(donor.id);
+    // Other donors' phone numbers are hidden from donors (privacy)
+    const showPhone = session?.role !== "donor" || mine;
+    const phoneText = showPhone ? donor.phone : maskPhone(donor.phone);
+
+    let actions = "";
+    if (isManager) {
+      actions = `
+        <div class="card-actions">
+          ${status.eligible
+          ? `<button class="btn btn-warn" onclick="logDonation('${id}')">Log Donation</button>`
+          : `<button class="btn btn-outline" disabled>Locked (${status.elapsed}/90d)</button>`}
+          <button class="btn btn-outline" onclick="openDonorForm('${id}')">Edit</button>
+          <button class="btn btn-danger" onclick="deleteDonor('${id}')">Delete</button>
+        </div>`;
+    } else if (session?.role === "receiver" && status.eligible) {
+      const msg =
+        `Assalam o Alaikum ${donor.name}, I am ${session.name}. ` +
+        `We urgently need blood for a patient and found you on PakBlood as a ${donor.blood} donor. ` +
+        `Please contact me on ${session.phone}.`;
+      actions = contactButtonsHTML(donor.phone, msg);
+    } else if (mine && can("donor:register")) {
+      actions = `<div class="card-actions"><button class="btn btn-outline" onclick="openDonorForm('${id}')">Edit my details</button></div>`;
+    } else if (!status.eligible) {
+      actions = `<div class="card-actions"><button class="btn btn-outline" disabled>Locked for Safety (${status.elapsed}/90d)</button></div>`;
+    }
+
     return `
-      <div class="donor-card ${status.eligible ? "" : "locked"}">
+      <div class="donor-card ${status.eligible ? "" : "locked"} ${mine ? "mine" : ""}">
         <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;flex-wrap:wrap">
             <span class="blood-pill">${escapeHTML(donor.blood)}</span>
             <span class="status-tag ${status.eligible ? "status-eligible" : "status-locked"}">
               ${status.eligible ? "Eligible Now" : `Cooldown: ${status.remaining}d left (until ${status.unlockDate})`}
             </span>
           </div>
-          <strong>${escapeHTML(donor.name)}</strong>
+          <strong>${escapeHTML(donor.name)}${mine ? " (You)" : ""}</strong>
           <div class="hint">${escapeHTML(donor.sector)}</div>
-          <div class="hint">Phone: ${escapeHTML(donor.phone)}</div>
+          <div class="hint">Phone: ${escapeHTML(phoneText)}</div>
           ${status.eligible
         ? ""
-        : `<div class="cooldown-bar"><div class="cooldown-fill" style="width:${status.progressPct}%"></div></div>`
-      }
+        : `<div class="cooldown-bar"><div class="cooldown-fill" style="width:${status.progressPct}%"></div></div>`}
         </div>
-        <div>
-          ${status.eligible
-        ? `<button class="btn btn-warn full-width" onclick="logDonation('${escapeHTML(donor.id)}')">Log Donation (+1 Stock &amp; Lock 90d)</button>`
-        : `<button class="btn btn-outline full-width" disabled>Locked for Safety (${status.elapsed}/90d)</button>`
-      }
-        </div>
+        ${actions}
       </div>
     `;
   }).join("");
 }
 
+function renderMyProfile() {
+  const box = $("myProfileBody");
+  if (!box || session?.role !== "donor") return;
+  const me = getMyDonor();
+
+  if (!me) {
+    box.innerHTML = `
+      <div class="profile-card">
+        <p>Hi <strong>${escapeHTML(session.name)}</strong>, you are not registered as a donor yet.</p>
+        <p class="hint">Registration includes a quick WHO safety screening (age, weight, health).</p>
+        <button class="btn btn-primary" onclick="openDonorForm()">Register as Donor</button>
+      </div>`;
+    return;
+  }
+
+  const st = getCooldownStatus(me.lastDonatedISO);
+  box.innerHTML = `
+    <div class="profile-card">
+      <div>
+        <span class="blood-pill">${escapeHTML(me.blood)}</span>
+        <strong>${escapeHTML(me.name)}</strong>
+        <span class="status-tag ${st.eligible ? "status-eligible" : "status-locked"}" style="margin-left:6px">
+          ${st.eligible ? "Eligible to donate" : `Cooldown: ${st.remaining}d left (until ${st.unlockDate})`}
+        </span>
+      </div>
+      <div class="hint">${escapeHTML(me.sector)} • ${escapeHTML(me.phone)}${me.age ? ` • ${me.age} yrs` : ""}${me.weight ? ` • ${me.weight} kg` : ""}</div>
+      ${st.eligible ? "" : `<div class="cooldown-bar"><div class="cooldown-fill" style="width:${st.progressPct}%"></div></div>`}
+      <p class="hint">Donations are logged by the hospital after you donate.</p>
+      <div><button class="btn btn-outline" onclick="openDonorForm('${escapeHTML(me.id)}')">Edit my details</button></div>
+    </div>`;
+}
+
+/* Donor: open appeals compatible with MY blood group, with direct contact */
+function renderHelpAppeals() {
+  const box = $("helpAppealsList");
+  if (!box || session?.role !== "donor") return;
+
+  const me = getMyDonor();
+  if (!me) {
+    box.innerHTML = `<p class="hint">Register as a donor (see "My Donor Profile" above) to see appeals that match your blood group.</p>`;
+    return;
+  }
+
+  const st = getCooldownStatus(me.lastDonatedISO);
+  if (!st.eligible) {
+    box.innerHTML = `<p class="hint">You donated recently. For your safety, matching appeals will appear after your cooldown ends on <strong>${escapeHTML(st.unlockDate)}</strong> (${st.remaining} day(s) left).</p>`;
+    return;
+  }
+
+  const matches = state.appeals
+    .filter(a => !a.fulfilled && (COMPATIBLE_DONORS[a.blood] || []).includes(me.blood))
+    .sort((a, b) => (b.blood === me.blood) - (a.blood === me.blood));
+
+  if (!matches.length) {
+    box.innerHTML = `<p class="hint">No open appeals match your blood group (${escapeHTML(me.blood)}) right now. Thank you for being ready to help!</p>`;
+    return;
+  }
+
+  box.innerHTML = matches.map(a => {
+    const msg =
+      `Assalam o Alaikum, I am ${me.name} (blood group ${me.blood}). ` +
+      `I saw your urgent appeal for ${a.units} unit(s) of ${a.blood} for ${a.patient} at ${a.hospital} on PakBlood. ` +
+      `I am eligible and can donate. My number: ${me.phone}`;
+    return `
+      <div class="appeal-card">
+        <div>
+          <div>
+            <span class="blood-pill">${escapeHTML(a.blood)}</span>
+            <strong>${escapeHTML(a.patient)}</strong> • ${a.units} unit(s) needed
+          </div>
+          <div class="hint" style="margin-top:4px">
+            ${escapeHTML(a.hospital)} • Contact: <strong>${escapeHTML(a.contact)}</strong>
+            ${a.reason ? ` • ${escapeHTML(a.reason)}` : ""}
+          </div>
+          <div class="hint" style="margin-top:4px">
+            ${a.blood === me.blood
+              ? `Exact match: your ${escapeHTML(me.blood)} blood.`
+              : `Compatible: your ${escapeHTML(me.blood)} can be given to ${escapeHTML(a.blood)}.`}
+          </div>
+        </div>
+        ${contactButtonsHTML(a.contact, msg)}
+      </div>`;
+  }).join("");
+}
+
+/* Receiver: eligible compatible donors for MY open appeals, with direct contact */
+function renderMatchedDonors() {
+  const box = $("matchedDonorsList");
+  if (!box || session?.role !== "receiver") return;
+
+  const mine = state.appeals.filter(a => isMyAppeal(a) && !a.fulfilled);
+  if (!mine.length) {
+    box.innerHTML = `<p class="hint">Post an appeal using the form on the left. Compatible donors you can contact will appear here.</p>`;
+    return;
+  }
+
+  box.innerHTML = mine.map(a => {
+    const donors = getCompatibleEligibleDonors(a.blood)
+      .sort((x, y) => (y.blood === a.blood) - (x.blood === a.blood));
+
+    const rows = donors.length
+      ? donors.map(d => {
+        const msg =
+          `Assalam o Alaikum ${d.name}, I am ${session.name}. ` +
+          `We urgently need ${a.units} unit(s) of ${a.blood} for ${a.patient} at ${a.hospital}. ` +
+          `You are a compatible donor on PakBlood. Please contact me on ${session.phone}.`;
+        return `
+          <div class="match-row">
+            <div>
+              <span class="blood-pill">${escapeHTML(d.blood)}</span>
+              <strong>${escapeHTML(d.name)}</strong>
+              <div class="hint">${escapeHTML(d.sector)} • ${escapeHTML(d.phone)} • ${d.blood === a.blood ? "Exact match" : "Compatible"}</div>
+            </div>
+            ${contactButtonsHTML(d.phone, msg)}
+          </div>`;
+      }).join("")
+      : `<p class="hint">No eligible compatible donors are free right now. Please also contact the hospital blood bank.</p>`;
+
+    return `
+      <div class="match-group">
+        <div class="match-title">
+          <span class="blood-pill">${escapeHTML(a.blood)}</span>
+          <strong>${escapeHTML(a.patient)}</strong> • ${a.units} unit(s) • ${escapeHTML(a.hospital)}
+          <div class="hint">Can receive from: ${(COMPATIBLE_DONORS[a.blood] || []).join(", ")}</div>
+        </div>
+        ${rows}
+      </div>`;
+  }).join("");
+}
+
 function renderHistory() {
-  const container = document.getElementById("historyList");
+  if (!can("admin:tools")) return; // history is visible to hospital only
+  const container = $("historyList");
   const filtered = activeHistoryFilter === "ALL"
     ? state.history
     : state.history.filter(h => h.category === activeHistoryFilter);
@@ -493,7 +822,166 @@ function renderHistory() {
   `).join("");
 }
 
+function renderAll() {
+  renderStats();
+  renderStock();
+  renderAppeals();
+  renderDonors();
+  renderMyProfile();
+  renderHelpAppeals();
+  renderMatchedDonors();
+  renderHistory();
+}
+
+/* =====================================================================
+   ROLE UI (different interface per role)
+   ===================================================================== */
+
+function applyRole() {
+  const role = session?.role || "";
+  document.body.dataset.role = role;
+
+  document.querySelectorAll("[data-perm]").forEach(el => {
+    el.classList.toggle("hidden", !can(el.dataset.perm));
+  });
+  document.querySelectorAll("[data-only-role]").forEach(el => {
+    el.classList.toggle("hidden", el.dataset.onlyRole !== role);
+  });
+
+  if (!session) return;
+
+  $("roleBadge").textContent = ROLE_META[role].label;
+  $("userLabel").textContent =
+    role === "hospital" ? session.name : `${session.name} • ${session.phone}`;
+
+  const banner = $("readOnlyBanner");
+  if (role === "hospital") {
+    banner.classList.add("hidden");
+  } else {
+    banner.textContent =
+      role === "donor"
+        ? "Donor access: you can edit only your own donor profile. Stock, appeals and donors are view-only. Use the 'Appeals You Can Help' section to contact a patient's attendant directly."
+        : "Receiver access: you can post and cancel your own blood appeals. Stock and donors are view-only. Use 'Compatible Donors for My Appeals' to contact donors directly.";
+    banner.classList.remove("hidden");
+  }
+
+  $("appealsHint").textContent =
+    role === "hospital"
+      ? 'Click "Mark Fulfilled" to close a request & deduct stock if available'
+      : "Live requests from hospitals and attendants (view-only)";
+
+  // Prefill receiver / hospital defaults in the appeal form
+  if (can("appeal:create")) {
+    if (role === "receiver") {
+      $("appealContact").value = session.phone || "";
+      if (session.area) $("appealHospital").value = session.area;
+    } else if (role === "hospital") {
+      $("appealHospital").value = session.name;
+    }
+  }
+}
+
+function showLogin() {
+  $("appShell").classList.add("hidden");
+  $("loginScreen").classList.remove("hidden");
+  document.body.dataset.role = "";
+  selectLoginRole("hospital");
+}
+
+function startApp() {
+  $("loginScreen").classList.add("hidden");
+  $("appShell").classList.remove("hidden");
+  $("donorFormPanel").classList.add("hidden");
+  $("stockForm").classList.add("hidden");
+  activeHistoryFilter = "ALL";
+  document.querySelectorAll("#historyFilterPills .pill-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.filter === "ALL");
+  });
+  applyRole();
+  renderAll();
+  window.scrollTo(0, 0);
+}
+
+/* ---------------- Login screen ---------------- */
+
+function selectLoginRole(role) {
+  document.querySelectorAll("#roleTabs .role-tab").forEach(tab => {
+    tab.classList.toggle("active", tab.dataset.role === role);
+  });
+  $("hospitalLoginForm").classList.toggle("hidden", role !== "hospital");
+  $("donorLoginForm").classList.toggle("hidden", role !== "donor");
+  $("receiverLoginForm").classList.toggle("hidden", role !== "receiver");
+  $("roleDescription").textContent = ROLE_META[role].desc;
+  hideLoginError();
+}
+
+function showLoginError(msg) {
+  const box = $("loginError");
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+
+function hideLoginError() {
+  $("loginError").classList.add("hidden");
+}
+
+$("roleTabs").addEventListener("click", e => {
+  const tab = e.target.closest(".role-tab");
+  if (tab) selectLoginRole(tab.dataset.role);
+});
+
+$("hospitalLoginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("hospitalName").value;
+  const pass = $("hospitalPass").value;
+  if (pass !== HOSPITAL_PASSCODE) {
+    showLoginError("Wrong hospital access code.");
+    return;
+  }
+  $("hospitalPass").value = "";
+  saveSession({ role: "hospital", name });
+  startApp();
+});
+
+$("donorLoginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("donorLoginName").value.trim();
+  const phone = $("donorLoginPhone").value.trim();
+  if (normalizePhone(phone).length < 10) {
+    showLoginError("Please enter a valid phone number (at least 10 digits).");
+    return;
+  }
+  const existing = state.donors.find(d => normalizePhone(d.phone) === normalizePhone(phone));
+  saveSession({ role: "donor", name: existing ? existing.name : name, phone: existing ? existing.phone : phone });
+  startApp();
+});
+
+$("receiverLoginForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("receiverLoginName").value.trim();
+  const phone = $("receiverLoginPhone").value.trim();
+  const area = $("receiverLoginArea").value;
+  if (normalizePhone(phone).length < 10) {
+    showLoginError("Please enter a valid phone number (at least 10 digits).");
+    return;
+  }
+  saveSession({ role: "receiver", name, phone, area });
+  startApp();
+});
+
+$("logoutBtn").addEventListener("click", () => {
+  saveSession(null);
+  undoSnapshot = null;
+  editingDonorId = null;
+  showLogin();
+});
+
+/* =====================================================================
+   ACTIONS (every action checks permission)
+   ===================================================================== */
+
 window.adjustStock = function (stockId, delta) {
+  if (!guard("stock:write")) return;
   const item = state.stock.find(s => s.id === stockId);
   if (!item) return;
   const nextUnits = Math.max(0, item.units + delta);
@@ -512,7 +1000,22 @@ window.adjustStock = function (stockId, delta) {
   renderAll();
 };
 
+window.deleteStock = function (stockId) {
+  if (!guard("stock:write")) return;
+  const item = state.stock.find(s => s.id === stockId);
+  if (!item) return;
+  if (!window.confirm(`Delete the ${item.blood} batch at ${item.hospital} (${item.units} unit(s))?`)) return;
+
+  recordUndoPoint();
+  state.stock = state.stock.filter(s => s.id !== stockId);
+  addHistoryEntry("STOCK", `Removed ${item.blood} batch at ${item.hospital}`, `${item.units} unit(s) removed from inventory.`);
+  setNotice(`Removed ${item.blood} batch at ${item.hospital}.`);
+  saveState();
+  renderAll();
+};
+
 window.logDonation = function (donorId) {
+  if (!guard("donor:manage")) return;
   const donor = state.donors.find(d => d.id === donorId);
   if (!donor) return;
 
@@ -536,7 +1039,22 @@ window.logDonation = function (donorId) {
   renderAll();
 };
 
+window.deleteDonor = function (donorId) {
+  if (!guard("donor:manage")) return;
+  const donor = state.donors.find(d => d.id === donorId);
+  if (!donor) return;
+  if (!window.confirm(`Remove donor ${donor.name} (${donor.blood}) from the directory?`)) return;
+
+  recordUndoPoint();
+  state.donors = state.donors.filter(d => d.id !== donorId);
+  addHistoryEntry("DONOR", `Removed donor ${donor.name} (${donor.blood})`, `Removed by ${session.name}.`);
+  setNotice(`Removed donor ${donor.name}.`);
+  saveState();
+  renderAll();
+};
+
 window.fulfillWithCompatible = function (appealId, substituteBlood) {
+  if (!guard("appeal:manage")) return;
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal || appeal.fulfilled) return;
 
@@ -567,6 +1085,7 @@ window.fulfillWithCompatible = function (appealId, substituteBlood) {
 };
 
 window.dismissCompatPrompt = function (appealId) {
+  if (!guard("appeal:manage")) return;
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal) return;
   appeal.promptDismissed = true;
@@ -575,6 +1094,7 @@ window.dismissCompatPrompt = function (appealId) {
 };
 
 window.markAppealFulfilled = function (appealId) {
+  if (!guard("appeal:manage")) return;
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal || appeal.fulfilled) return;
 
@@ -584,7 +1104,6 @@ window.markAppealFulfilled = function (appealId) {
     const stockOptions = getCompatibleStockOptions(appeal.blood, appeal.units);
 
     if (stockOptions.length > 0) {
-      // Re-open the inline prompt AND show a browser confirm prompt if the user wants immediate 1-click acceptance
       appeal.promptDismissed = false;
       appeal.lastError = "";
       const summary = stockOptions.map(o => `${o.blood} (${o.units} unit(s))`).join(", ");
@@ -633,6 +1152,31 @@ window.markAppealFulfilled = function (appealId) {
   renderAll();
 };
 
+window.deleteAppeal = function (appealId) {
+  const appeal = state.appeals.find(a => a.id === appealId);
+  if (!appeal) return;
+
+  const allowed =
+    can("appeal:manage") ||
+    (can("appeal:cancelOwn") && isMyAppeal(appeal) && !appeal.fulfilled);
+  if (!allowed) {
+    setNotice("Permission denied: you can cancel only your own open appeals.");
+    return;
+  }
+  if (!window.confirm(`Remove the appeal for ${appeal.patient} (${appeal.units}x ${appeal.blood})?`)) return;
+
+  recordUndoPoint();
+  state.appeals = state.appeals.filter(a => a.id !== appealId);
+  addHistoryEntry(
+    "APPEAL",
+    `Appeal removed: ${appeal.patient} (${appeal.blood})`,
+    `${appeal.units} unit(s) at ${appeal.hospital} • removed by ${session.name}`
+  );
+  setNotice(`Removed appeal for ${appeal.patient}.`);
+  saveState();
+  renderAll();
+};
+
 window.copyAppealAlert = function (appealId) {
   const appeal = state.appeals.find(a => a.id === appealId);
   if (!appeal) return;
@@ -648,13 +1192,72 @@ window.copyAppealAlert = function (appealId) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => {
       setNotice(`Copied appeal summary for ${appeal.patient} (${appeal.hospital}).`);
-      renderStats();
     });
   } else {
     setNotice(text);
-    renderStats();
   }
 };
+
+/* ---------------- Donor form (register / edit) ---------------- */
+
+function todayLocalISODate() {
+  return new Date().toLocaleDateString("en-CA");
+}
+
+window.openDonorForm = function (donorId) {
+  if (!guard("donor:register")) return;
+
+  let donor = null;
+  if (donorId) {
+    donor = state.donors.find(d => d.id === donorId) || null;
+    if (!donor) return;
+    if (!can("donor:manage") && !isMyDonor(donor)) {
+      setNotice("Permission denied: you can edit only your own donor profile.");
+      return;
+    }
+  } else if (session.role === "donor") {
+    donor = getMyDonor(); // already registered -> edit instead of duplicating
+  }
+
+  editingDonorId = donor ? donor.id : null;
+  const form = $("donorForm");
+  form.reset();
+  $("donorScreeningError").classList.add("hidden");
+  $("donorLastDonated").max = todayLocalISODate();
+
+  if (donor) {
+    $("donorName").value = donor.name;
+    $("donorBlood").value = donor.blood;
+    $("donorSector").value = donor.sector;
+    $("donorPhone").value = donor.phone;
+    if (donor.age != null) $("donorAge").value = donor.age;
+    if (donor.weight != null) $("donorWeight").value = donor.weight;
+    $("donorLastDonated").value = donor.lastDonatedISO
+      ? new Date(donor.lastDonatedISO).toLocaleDateString("en-CA")
+      : "";
+  } else if (session.role === "donor") {
+    $("donorName").value = session.name;
+    $("donorPhone").value = session.phone;
+  }
+
+  // A donor can never change the phone number their profile is tied to
+  $("donorPhone").readOnly = session.role === "donor";
+
+  $("donorFormTitle").textContent = donor ? `Edit Donor — ${donor.name}` : "Register Donor";
+  $("donorSubmitBtn").textContent = donor
+    ? "Re-verify Eligibility & Save Changes"
+    : "Verify Eligibility & Register Donor";
+
+  const panel = $("donorFormPanel");
+  panel.classList.remove("hidden");
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+function closeDonorForm() {
+  editingDonorId = null;
+  $("donorFormPanel").classList.add("hidden");
+  $("donorScreeningError").classList.add("hidden");
+}
 
 /* ---------------- Printable, Human-Readable History Report ---------------- */
 
@@ -664,29 +1267,25 @@ function buildPrintableHistoryHTML() {
   const eligibleDonors = state.donors.filter(d => getCooldownStatus(d.lastDonatedISO).eligible).length;
 
   const stockRows = state.stock
-    .map(
-      s => `
+    .map(s => `
         <tr>
           <td><strong>${escapeHTML(s.blood)}</strong></td>
           <td>${escapeHTML(s.hospital)}</td>
           <td>${s.units} unit(s)</td>
           <td>${s.units === 0 ? "Out of Stock" : s.units <= 2 ? "Low Stock" : "Available"}</td>
         </tr>
-      `
-    )
+      `)
     .join("");
 
   const historyRows = state.history
-    .map(
-      (h, idx) => `
+    .map((h, idx) => `
         <tr>
           <td>${idx + 1}</td>
           <td>${escapeHTML(formatTimeLabel(h.timestampISO))}</td>
           <td><span class="tag">${escapeHTML(h.category)}</span></td>
           <td><strong>${escapeHTML(h.title)}</strong><br/><span class="muted">${escapeHTML(h.detail)}</span></td>
         </tr>
-      `
-    )
+      `)
     .join("");
 
   return `<!DOCTYPE html>
@@ -721,7 +1320,7 @@ function buildPrintableHistoryHTML() {
       <h1>PakBlood — Blood Bank &amp; Donor Audit Report</h1>
       <div class="muted">Rawalpindi &amp; Islamabad Twin Cities Blood Coordination Network</div>
     </div>
-    <div class="muted">Generated: ${escapeHTML(generatedAt)}</div>
+    <div class="muted">Generated: ${escapeHTML(generatedAt)}<br/>By: ${escapeHTML(session?.name || "")}</div>
   </div>
 
   <div class="summary">
@@ -760,86 +1359,66 @@ function buildPrintableHistoryHTML() {
 </html>`;
 }
 
-function renderAll() {
-  renderStats();
-  renderStock();
-  renderAppeals();
-  renderDonors();
-  renderHistory();
-}
 /* ---------------- WHO / International Donor Screening Gate --------------- */
 
 function evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue }) {
   const reasons = [];
 
   if (!Number.isFinite(age) || age < 18 || age > 65) {
-    reasons.push(
-      `Age ${age} is outside international whole-blood donor limits (must be 18–65 years).`
-    );
+    reasons.push(`Age ${age} is outside international whole-blood donor limits (must be 18–65 years).`);
   }
 
   if (!Number.isFinite(weight) || weight < 50) {
-    reasons.push(
-      `Weight ${weight} kg is below the WHO 50 kg minimum safety threshold.`
-    );
+    reasons.push(`Weight ${weight} kg is below the WHO 50 kg minimum safety threshold.`);
   }
 
   if (chronicIssue === "HEPATITIS_HIV") {
-    reasons.push(
-      "Permanent deferral under international blood safety standards: Hepatitis B/C, HIV, or Syphilis history."
-    );
+    reasons.push("Permanent deferral under international blood safety standards: Hepatitis B/C, HIV, or Syphilis history.");
   } else if (chronicIssue === "HEART_CANCER") {
-    reasons.push(
-      "Permanent medical deferral: Serious cardiovascular disease, malignancy, or bleeding disorder."
-    );
+    reasons.push("Permanent medical deferral: Serious cardiovascular disease, malignancy, or bleeding disorder.");
   } else if (chronicIssue === "LOW_HB_PREGNANCY") {
-    reasons.push(
-      "Temporary deferral: Severe anemia (low hemoglobin) or pregnancy/postpartum recovery period."
-    );
+    reasons.push("Temporary deferral: Severe anemia (low hemoglobin) or pregnancy/postpartum recovery period.");
   }
 
   if (recentIllness === "DENGUE") {
-    reasons.push(
-      "Temporary deferral: Dengue fever requires at least 28 days of full symptom-free recovery before donation."
-    );
+    reasons.push("Temporary deferral: Dengue fever requires at least 28 days of full symptom-free recovery before donation.");
   } else if (recentIllness === "MALARIA_TYPHOID") {
-    reasons.push(
-      "Temporary deferral: Recent malaria, typhoid, fever, or antibiotic course requires medical clearance after recovery."
-    );
+    reasons.push("Temporary deferral: Recent malaria, typhoid, fever, or antibiotic course requires medical clearance after recovery.");
   } else if (recentIllness === "SURGERY_TATTOO") {
-    reasons.push(
-      "Temporary 6–12 month deferral: Recent major surgery, transfusion, tattoo, or piercing."
-    );
+    reasons.push("Temporary 6–12 month deferral: Recent major surgery, transfusion, tattoo, or piercing.");
   }
 
-  return {
-    eligible: reasons.length === 0,
-    reasons
-  };
+  return { eligible: reasons.length === 0, reasons };
 }
 
-// Event Listeners
-document.getElementById("recipientBlood").addEventListener("change", () => {
+/* =====================================================================
+   EVENT LISTENERS
+   ===================================================================== */
+
+$("recipientBlood").addEventListener("change", () => {
   renderStock();
   renderDonors();
 });
 
-document.getElementById("sectorFilter").addEventListener("change", () => {
+$("sectorFilter").addEventListener("change", () => {
   renderStock();
   renderDonors();
 });
 
-document.getElementById("onlyEligibleCheck").addEventListener("change", renderDonors);
+$("onlyEligibleCheck").addEventListener("change", renderDonors);
 
-document.getElementById("toggleStockFormBtn").addEventListener("click", () => {
-  document.getElementById("stockForm").classList.toggle("hidden");
+$("toggleStockFormBtn").addEventListener("click", () => {
+  if (!guard("stock:write")) return;
+  $("stockForm").classList.toggle("hidden");
 });
 
-document.getElementById("stockForm").addEventListener("submit", e => {
+$("stockForm").addEventListener("submit", e => {
   e.preventDefault();
-  const blood = document.getElementById("stockBlood").value;
-  const units = Number(document.getElementById("stockUnits").value);
-  const hospital = document.getElementById("stockHospital").value;
+  if (!guard("stock:write")) return;
+
+  const blood = $("stockBlood").value;
+  const units = Number($("stockUnits").value);
+  const hospital = $("stockHospital").value;
 
   if (!Number.isFinite(units) || units < 1) return;
 
@@ -848,18 +1427,13 @@ document.getElementById("stockForm").addEventListener("submit", e => {
   if (existing) {
     existing.units += units;
   } else {
-    state.stock.push({
-      id: "s" + Date.now(),
-      blood,
-      units,
-      hospital
-    });
+    state.stock.push({ id: "s" + Date.now(), blood, units, hospital });
   }
 
   addHistoryEntry(
     "STOCK",
     `Added +${units} unit(s) of ${blood} at ${hospital}`,
-    `New blood bank batch recorded in inventory.`
+    "New blood bank batch recorded in inventory."
   );
   setNotice(`Added +${units} unit(s) of ${blood} at ${hospital}.`);
 
@@ -869,85 +1443,158 @@ document.getElementById("stockForm").addEventListener("submit", e => {
   renderAll();
 });
 
-document.getElementById("toggleDonorFormBtn")?.addEventListener("click", () => {
-  const form = document.getElementById("donorForm");
-  const errBox = document.getElementById("donorScreeningError");
-  form?.classList.toggle("hidden");
-  if (errBox) {
-    errBox.textContent = "";
-    errBox.classList.add("hidden");
+$("toggleDonorFormBtn").addEventListener("click", () => window.openDonorForm());
+$("closeDonorFormBtn").addEventListener("click", closeDonorForm);
+
+$("donorForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!guard("donor:register")) return;
+
+  const name = $("donorName").value.trim();
+  const blood = $("donorBlood").value;
+  const sector = $("donorSector").value;
+  const phone = $("donorPhone").value.trim();
+  const age = Number($("donorAge").value);
+  const weight = Number($("donorWeight").value);
+  const recentIllness = $("donorRecentIllness").value;
+  const chronicIssue = $("donorChronicIssue").value;
+  const errBox = $("donorScreeningError");
+
+  const showError = msg => {
+    errBox.textContent = msg;
+    errBox.classList.remove("hidden");
+  };
+
+  if (!name || !phone) {
+    showError("Please enter donor name and phone number.");
+    return;
   }
-});
 
+  const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
+  if (!screening.eligible) {
+    showError(`Not Eligible: ${screening.reasons.join(" ")}`);
+    return;
+  }
 
-const donorFormEl = document.getElementById("donorForm");
-if (donorFormEl) {
-  donorFormEl.addEventListener("submit", (e) => {
-    e.preventDefault();
+  const isEdit = Boolean(editingDonorId);
+  const existing = isEdit ? state.donors.find(d => d.id === editingDonorId) : null;
 
-    const name = document.getElementById("donorName")?.value.trim() || "";
-    const bloodGroup =
-      (document.getElementById("donorBloodGroup") || document.getElementById("donorBlood"))?.value ||
-      "O+";
-    const hospital =
-      (document.getElementById("donorHospital") || document.getElementById("donorSector"))?.value ||
-      "PIMS Hospital (G-8)";
-    const phone = document.getElementById("donorPhone")?.value.trim() || "";
-    const age = Number(document.getElementById("donorAge")?.value);
-    const weight = Number(document.getElementById("donorWeight")?.value);
-    const recentIllness = document.getElementById("donorRecentIllness")?.value || "NONE";
-    const chronicIssue = document.getElementById("donorChronicIssue")?.value || "NONE";
-    if (!name || !phone) {
-      setNotice("Please enter donor name and phone number.");
-      renderStats();
-      return;
-    }
+  if (isEdit && !existing) {
+    showError("This donor no longer exists.");
+    return;
+  }
+  if (isEdit && !can("donor:manage") && !isMyDonor(existing)) {
+    showError("You can edit only your own donor profile.");
+    return;
+  }
+  if (!isEdit && session.role === "donor" && getMyDonor()) {
+    showError("You are already registered. Use 'Edit my details' instead.");
+    return;
+  }
 
-    const screening = evaluateDonorEligibility({ age, weight, recentIllness, chronicIssue });
-    const errBox = document.getElementById("donorScreeningError");
-    
-    if (!screening.eligible) {
-      const reasonText =
-        Array.isArray(screening.reasons) && screening.reasons.length
-          ? screening.reasons.join(" ")
-          : "Donor does not meet WHO eligibility criteria (Age 18–65, Weight ≥ 50 kg, and no recent illness or chronic deferral conditions).";
+  const dup = state.donors.find(
+    d => normalizePhone(d.phone) === normalizePhone(phone) && d.id !== editingDonorId
+  );
+  if (dup) {
+    showError("A donor with this phone number is already registered.");
+    return;
+  }
 
-      if (errBox) {
-        errBox.textContent = `Not Eligible: ${reasonText}`;
-        errBox.classList.remove("hidden");
-      }
-      setNotice(`Not Eligible: ${reasonText}`);
-      renderStats();
-      return;
-    }
+  errBox.classList.add("hidden");
+  recordUndoPoint();
 
+  let lastDonatedISO = existing ? existing.lastDonatedISO : null;
+  if (can("donor:manage")) {
+    const dateVal = $("donorLastDonated").value;
+    lastDonatedISO = dateVal ? new Date(dateVal + "T00:00:00").toISOString() : null;
+  }
 
-    recordUndoPoint();
+  if (isEdit) {
+    Object.assign(existing, { name, blood, sector, phone, age, weight, lastDonatedISO });
+    addHistoryEntry(
+      "DONOR",
+      `Updated donor profile: ${name} (${blood})`,
+      `${sector} • Age: ${age} yrs • Weight: ${weight} kg • Edited by ${session.name}`
+    );
+    setNotice(`Saved changes for ${name}.`);
+    if (session.role === "donor") saveSession({ ...session, name, phone });
+  } else {
     state.donors.unshift({
       id: "D-" + Date.now(),
       name,
-      bloodGroup,
-      hospital,
+      blood,
+      sector,
       phone,
       age,
       weight,
-      lastDonationISO: null
+      lastDonatedISO
     });
-
     addHistoryEntry(
       "DONOR",
-      `Registered verified donor ${name} (${bloodGroup})`,
-      `Assigned hospital: ${hospital} • Age: ${age} yrs • Weight: ${weight} kg`
+      `Registered verified donor ${name} (${blood})`,
+      `${sector} • Age: ${age} yrs • Weight: ${weight} kg • Registered by ${session.name}`
     );
-    setNotice(`Registered verified donor ${name} (${bloodGroup}).`);
-    donorFormEl.reset();
-    donorFormEl.classList.add("hidden");
-    saveState();
-    renderAll();
-  });
-}
+    setNotice(`Registered verified donor ${name} (${blood}).`);
+    if (session.role === "donor") saveSession({ ...session, name });
+  }
 
-document.getElementById("historyFilterPills").addEventListener("click", e => {
+  closeDonorForm();
+  applyRole();
+  saveState();
+  renderAll();
+});
+
+$("appealForm").addEventListener("submit", e => {
+  e.preventDefault();
+  if (!guard("appeal:create")) return;
+
+  const patient = $("patientLabel").value.trim();
+  const blood = $("appealBlood").value;
+  const units = Number($("appealUnits").value);
+  const hospital = $("appealHospital").value;
+  const reason = $("appealReason").value.trim();
+  const contact = $("appealContact").value.trim();
+
+  if (!patient || !contact) {
+    setNotice("Please enter the patient / case title and a contact number.");
+    return;
+  }
+  if (!Number.isFinite(units) || units < 1) {
+    setNotice("Please enter at least 1 unit for the urgent appeal.");
+    return;
+  }
+
+  recordUndoPoint();
+  state.appeals.unshift({
+    id: "A-" + Date.now(),
+    patient,
+    blood,
+    units,
+    hospital,
+    reason,
+    contact,
+    fulfilled: false,
+    promptDismissed: false,
+    createdBy: session.name,
+    createdByRole: session.role,
+    createdByPhone: session.role === "receiver" ? normalizePhone(session.phone) : "",
+    createdAtISO: new Date().toISOString()
+  });
+
+  addHistoryEntry(
+    "APPEAL",
+    `Urgent appeal: ${units} unit(s) ${blood} for ${patient}`,
+    `${hospital}${reason ? ` • ${reason}` : ""} • Contact: ${contact} • Posted by ${session.name} (${session.role})`
+  );
+  setNotice(`Posted urgent appeal for ${units} unit(s) of ${blood} at ${hospital}.`);
+
+  e.target.reset();
+  applyRole(); // re-applies prefilled contact / hospital
+  saveState();
+  renderAll();
+});
+
+$("historyFilterPills").addEventListener("click", e => {
   const btn = e.target.closest(".pill-btn");
   if (!btn) return;
   activeHistoryFilter = btn.dataset.filter;
@@ -957,20 +1604,21 @@ document.getElementById("historyFilterPills").addEventListener("click", e => {
   renderHistory();
 });
 
-document.getElementById("undoBtn").addEventListener("click", () => {
+$("undoBtn").addEventListener("click", () => {
+  if (!guard("admin:tools")) return;
   if (!undoSnapshot) return;
-  state = JSON.parse(undoSnapshot);
+  state = normalizeState(JSON.parse(undoSnapshot));
   undoSnapshot = null;
-  document.getElementById("undoBtn").disabled = true;
+  $("undoBtn").disabled = true;
   setNotice("Undid the last action.");
   saveState();
   renderAll();
 });
 
-document.getElementById("exportBtn").addEventListener("click", () => {
+$("exportBtn").addEventListener("click", () => {
+  if (!guard("admin:tools")) return;
   const reportHTML = buildPrintableHistoryHTML();
 
-  // 1. Download a clean, double-clickable printable HTML report file
   const blob = new Blob([reportHTML], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -979,7 +1627,6 @@ document.getElementById("exportBtn").addEventListener("click", () => {
   link.click();
   URL.revokeObjectURL(url);
 
-  // 2. Also open print preview window if browser popups are allowed so user can Print / Save as PDF immediately
   const printWin = window.open("", "_blank");
   if (printWin) {
     printWin.document.open();
@@ -988,73 +1635,28 @@ document.getElementById("exportBtn").addEventListener("click", () => {
   }
 
   setNotice("Downloaded printable history report (.html) and opened print/PDF view.");
-  renderStats();
 });
 
-document.getElementById("resetDemoBtn").addEventListener("click", () => {
+$("resetDemoBtn").addEventListener("click", () => {
+  if (!guard("admin:tools")) return;
+  if (!window.confirm("Reset ALL data (stock, donors, appeals, history) back to the demo data?")) return;
+
   activeHistoryFilter = "ALL";
   undoSnapshot = null;
-  noticeMessage = "";
-  document.getElementById("undoBtn").disabled = true;
+  $("undoBtn").disabled = true;
   document.querySelectorAll("#historyFilterPills .pill-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.filter === "ALL");
   });
-  state = structuredClone(DEFAULT_DATA);
+  state = normalizeState(DEFAULT_DATA);
+  setNotice("Demo data restored.");
   saveState();
   renderAll();
 });
-const appealFormEl = document.getElementById("appealForm");
-if (appealFormEl) {
-  appealFormEl.addEventListener("submit", (e) => {
-    e.preventDefault();
 
-    const blood =
-      (document.getElementById("appealBlood") || document.getElementById("appealBloodGroup"))?.value ||
-      "O+";
-    const units = Number(
-      (document.getElementById("appealUnits") || document.getElementById("appealQuantity"))?.value || 1
-    );
-    const hospital =
-      (document.getElementById("appealHospital") || document.getElementById("appealSector"))?.value ||
-      "PIMS Hospital (G-8)";
-    const reason =
-      (document.getElementById("appealReason") || document.getElementById("appealNote"))?.value.trim() ||
-      "Urgent hospital requirement";
-    const contact =
-      (document.getElementById("appealContact") || document.getElementById("appealPhone"))?.value.trim() ||
-      "0300-0000000";
-
-    if (!Number.isFinite(units) || units < 1) {
-      setNotice("Please enter at least 1 unit for the urgent appeal.");
-      renderStats();
-      return;
-    }
-
-    if (typeof recordUndoPoint === "function") recordUndoPoint();
-    if (!Array.isArray(state.appeals)) state.appeals = [];
-
-    state.appeals.unshift({
-      id: "A-" + Date.now(),
-      blood,
-      units,
-      hospital,
-      reason,
-      contact,
-      fulfilled: false,
-      createdAtISO: new Date().toISOString()
-    });
-
-    addHistoryEntry(
-      "APPEAL",
-      `Posted urgent appeal for ${units} unit(s) of ${blood}`,
-      `${hospital} • ${reason} • Contact: ${contact}`
-    );
-    setNotice(`Posted urgent appeal for ${units} unit(s) of ${blood} at ${hospital}.`);
-    appealFormEl.reset();
-    saveState();
-    renderAll();
-  });
+/* ---------------- Start ---------------- */
+subscribeToLiveBoard();
+if (session) {
+  startApp();
+} else {
+  showLogin();
 }
-
-renderAll();
-subscribeToLiveBoard()

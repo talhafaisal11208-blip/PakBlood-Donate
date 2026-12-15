@@ -25,12 +25,17 @@ body {
   line-height: 1.5;
 }
 
+.hidden {
+  display: none !important;
+}
+
 .container {
   max-width: 1240px;
   margin: 0 auto;
   padding: 0 16px;
 }
 
+/* ---------- Top bar ---------- */
 .topbar {
   background: var(--surface-alt);
   border-bottom: 1px solid var(--border);
@@ -49,18 +54,50 @@ body {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
-.badge {
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 600;
-  color: #fda4af;
-  background: rgba(225, 29, 72, 0.16);
-  border: 1px solid rgba(225, 29, 72, 0.4);
-  padding: 2px 10px;
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  margin-bottom: 6px;
+  background: var(--surface);
+}
+
+.role-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(225, 29, 72, 0.2);
+  color: #fda4af;
+  border: 1px solid rgba(225, 29, 72, 0.5);
+}
+
+body[data-role="donor"] .role-pill {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+body[data-role="receiver"] .role-pill {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.user-label {
+  font-size: 13px;
+  color: var(--text);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 h1 {
@@ -78,6 +115,7 @@ h2 {
   font-size: 14px;
 }
 
+/* ---------- Layout ---------- */
 .main-grid {
   display: grid;
   grid-template-columns: 340px 1fr;
@@ -118,6 +156,8 @@ label {
 
 input[type="text"],
 input[type="number"],
+input[type="password"],
+input[type="date"],
 select {
   width: 100%;
   padding: 9px 11px;
@@ -126,6 +166,11 @@ select {
   background: var(--surface-alt);
   color: var(--text);
   font-size: 14px;
+}
+
+input[readonly] {
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
 .checkbox-row {
@@ -150,6 +195,16 @@ select {
   font-size: 13px;
 }
 
+.readonly-banner {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
 .error-banner {
   margin-top: 10px;
   padding: 10px 12px;
@@ -161,9 +216,6 @@ select {
   font-weight: 500;
 }
 
-.hidden {
-  display: none !important;
-}
 .fallback-banner {
   background: rgba(56, 189, 248, 0.12);
   border: 1px solid rgba(56, 189, 248, 0.35);
@@ -175,23 +227,42 @@ select {
   width: 100%;
 }
 
-.toast-notice {
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.45);
+.compat-prompt-box {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 9px;
+  padding: 11px 13px;
+  margin-top: 8px;
+  width: 100%;
+  font-size: 12.5px;
+  color: #fde68a;
+}
+
+.compat-prompt-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+/* Toast: floats bottom-right and auto-hides */
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  max-width: 380px;
+  z-index: 50;
+  background: #0b1220;
+  border: 1px solid rgba(56, 189, 248, 0.55);
   color: #bae6fd;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
-  margin-bottom: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
-.divider {
-  border: 0;
-  border-top: 1px solid var(--border);
-  margin: 18px 0;
-}
-
+/* ---------- Buttons ---------- */
 .btn {
   border: none;
   border-radius: 8px;
@@ -244,10 +315,21 @@ select {
   color: #fcd34d;
 }
 
+.btn-danger {
+  background: transparent;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.14);
+}
+
 .full-width {
   width: 100%;
 }
 
+/* ---------- Stats ---------- */
 .stats-bar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -292,7 +374,7 @@ select {
   color: var(--muted);
 }
 
-/* Available Blood Stock Grid */
+/* ---------- Stock ---------- */
 .stock-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
@@ -336,6 +418,7 @@ select {
   font-size: 12px;
 }
 
+/* ---------- Appeals ---------- */
 .cards-stack {
   display: flex;
   flex-direction: column;
@@ -379,6 +462,7 @@ select {
   margin-right: 6px;
 }
 
+/* ---------- Donors ---------- */
 .donors-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -399,6 +483,22 @@ select {
 
 .donor-card.locked {
   border-color: rgba(245, 158, 11, 0.45);
+}
+
+.donor-card.mine {
+  border-color: rgba(16, 185, 129, 0.7);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+
+.card-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card-actions .btn {
+  flex: 1;
+  min-width: 70px;
 }
 
 .status-tag {
@@ -432,6 +532,12 @@ select {
   background: var(--warning);
 }
 
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .sub-form {
   background: var(--surface-alt);
   border: 1px solid var(--border);
@@ -440,7 +546,62 @@ select {
   margin-bottom: 12px;
 }
 
-/* Blood Bank History */
+/* ---------- Logo ---------- */
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-top {
+  width: 38px;
+  height: 38px;
+  display: block;
+}
+
+.logo-login {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 12px;
+  filter: drop-shadow(0 6px 16px rgba(225, 29, 72, 0.35));
+}
+
+/* ---------- Direct contact ---------- */
+a.btn {
+  display: inline-block;
+  text-decoration: none;
+  text-align: center;
+}
+
+.contact-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.match-group {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.match-title {
+  margin-bottom: 8px;
+}
+
+.match-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- History ---------- */
 .filter-pills {
   display: flex;
   gap: 6px;
@@ -489,6 +650,10 @@ select {
   border-left-color: var(--success);
 }
 
+.history-item.type-DONOR {
+  border-left-color: #a78bfa;
+}
+
 .history-item.type-APPEAL {
   border-left-color: var(--primary);
 }
@@ -503,28 +668,8 @@ select {
   white-space: nowrap;
 }
 
-.hidden {
-  display: none;
-}
-.compat-prompt-box {
-  background: rgba(245, 158, 11, 0.14);
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  border-radius: 9px;
-  padding: 11px 13px;
-  margin-top: 8px;
-  width: 100%;
-  font-size: 12.5px;
-  color: #fde68a;
-}
-
-.compat-prompt-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
 /* ==========================================
-   ROLE LOGIN SCREEN & PORTAL VISIBILITY
+   LOGIN SCREEN
    ========================================== */
 .login-screen {
   min-height: 100vh;
@@ -537,7 +682,7 @@ select {
 
 .login-card {
   width: 100%;
-  max-width: 680px;
+  max-width: 560px;
   background: #111927;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
@@ -568,3 +713,56 @@ select {
   margin-bottom: 20px;
 }
 
+.role-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.role-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  cursor: pointer;
+  text-align: center;
+}
+
+.role-tab small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.role-tab .role-icon {
+  font-size: 22px;
+}
+
+.role-tab.active {
+  border-color: rgba(225, 29, 72, 0.7);
+  background: rgba(225, 29, 72, 0.12);
+}
+
+.role-desc {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+@media (max-width: 520px) {
+  .role-tabs {
+    grid-template-columns: 1fr;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+}
