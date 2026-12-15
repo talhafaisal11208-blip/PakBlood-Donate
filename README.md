@@ -1,6 +1,6 @@
 # PakBlood — Twin Cities Blood Stock, Compatibility & 90-Day Donor Cooldown Board
 
-**PakBlood** is an offline-first browser coordination board built for **Rawalpindi & Islamabad** hospitals and volunteer blood donors. It combines live blood bank stock tracking, red-cell transfusion compatibility prompts, WHO/international donor eligibility screening, a 90-day donation cooldown lock, a filterable activity history log, and printable/PDF audit reports.
+**PakBlood** is an online-first browser coordination board built for **Rawalpindi & Islamabad** hospitals and volunteer blood donors. It combines live blood bank stock tracking, red-cell transfusion compatibility prompts, WHO/international donor eligibility screening, a 90-day donation cooldown lock, a filterable activity history log, and printable/PDF audit reports.
 
 Built for the **AWS x IEEE Hackday**.
 
